@@ -692,7 +692,9 @@ class _FitGridState<T> extends State<FitGrid<T>> {
     final pagination = _controller.pagination;
     pagination.enabled = widget.paginated;
     if (widget.pageSize != null) pagination.pageSize = widget.pageSize!;
-    pagination.rowCount = _controller.data.length;
+    if (!_controller.remoteOperations) {
+      pagination.rowCount = _controller.data.length;
+    }
   }
 
   void _onSourceChanged() {
@@ -3861,6 +3863,16 @@ class _FitGridState<T> extends State<FitGrid<T>> {
     final FitGridRowsView<T> view;
     if (!widget.paginated || !pagination.enabled) {
       view = FitGridRowsView<T>.of(rows);
+    } else if (_controller.remoteOperations) {
+      final start = pagination.firstRowIndex;
+      final length = rows.length;
+      view = FitGridRowsView<T>(
+        length: length,
+        offset: start,
+        rowAt: (index) => index < 0 || index >= length ? null : rows[index],
+        loaded: rows,
+        identity: _PageIdentity(rows, start, length),
+      );
     } else {
       final start = math.min(pagination.firstRowIndex, rows.length);
       final length = math.min(pagination.pageSize, rows.length - start);

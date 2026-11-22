@@ -9,6 +9,7 @@ import 'examples/master_detail_example.dart';
 import 'examples/excel_import_example.dart';
 import 'examples/data_auditor_example.dart';
 import 'examples/mobile_card_view_example.dart';
+import 'examples/async_paged_data_example.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -80,6 +81,14 @@ enum ShowcaseDemo {
     icon: Icons.view_agenda_rounded,
     badge: 'Responsive',
     sourceFilePath: 'example/lib/examples/mobile_card_view_example.dart',
+  ),
+  asyncPagedData(
+    id: 'async_paged_data',
+    title: 'Feature 8: Async Server Paged DataSource',
+    subtitle: 'DevExtreme-style remote paging, filtering, sorting & CRUD',
+    icon: Icons.cloud_sync_rounded,
+    badge: 'Remote Store',
+    sourceFilePath: 'example/lib/examples/async_paged_data_example.dart',
   );
 
   final String id;
@@ -441,6 +450,11 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
         );
       case ShowcaseDemo.mobileCardView:
         return MobileCardViewExamplePage(
+          isDarkMode: widget.isDarkMode,
+          onToggleTheme: widget.onToggleTheme,
+        );
+      case ShowcaseDemo.asyncPagedData:
+        return AsyncPagedDataExamplePage(
           isDarkMode: widget.isDarkMode,
           onToggleTheme: widget.onToggleTheme,
         );

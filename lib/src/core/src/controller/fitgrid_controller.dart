@@ -317,7 +317,22 @@ class FitGridDataState<T> extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _remoteOperations = false;
+
+  /// When true, [view] returns [_rows] directly without client-side sorting or
+  /// filtering, allowing server-side paged data sources to supply pre-sorted
+  /// and pre-filtered pages while keeping [sortKeys] active for header sort
+  /// indicators.
+  bool get remoteOperations => _remoteOperations;
+  set remoteOperations(bool value) {
+    if (_remoteOperations == value) return;
+    _remoteOperations = value;
+    _view = null;
+    notifyListeners();
+  }
+
   List<T> _buildView() {
+    if (_remoteOperations) return _rows;
     final filter = _filter;
     // An unfiltered, unsorted grid hands back the original list rather than a
     // copy of it: downstream caches are keyed on its identity, so copying here
@@ -1004,7 +1019,11 @@ class FitGridController<T> {
     pagination.rowCount = rows.length;
     // The page must survive a sort but not a resize of the dataset, so the
     // pager follows the data rather than being driven from the widget.
-    data.addListener(() => pagination.rowCount = data.length);
+    data.addListener(() {
+      if (!data.remoteOperations) {
+        pagination.rowCount = data.length;
+      }
+    });
     _lastView = data.view;
     data.addListener(_followRecords);
     // Filtering is derived, not stored twice: the filter state holds the user's
@@ -1014,7 +1033,20 @@ class FitGridController<T> {
     this.columns.addListener(_applyFilter);
   }
 
+  /// When true, [data] returns its supplied [rows] directly without applying
+  /// client-side sorting or filtering, because an external server-side data
+  /// source has already sorted, filtered, and sliced the current page.
+  bool get remoteOperations => data.remoteOperations;
+  set remoteOperations(bool value) {
+    if (data.remoteOperations == value) return;
+    data.remoteOperations = value;
+  }
+
   void _applyFilter() {
+    if (data.remoteOperations) {
+      data.setFilter(null);
+      return;
+    }
     final next = filter.buildPredicate(columns.visible);
     // A null predicate both times means nothing is filtered and nothing needs
     // re-deriving; the identity check in the setter cannot see that, because a

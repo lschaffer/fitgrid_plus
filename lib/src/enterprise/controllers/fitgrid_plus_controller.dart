@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -537,7 +538,17 @@ class FitGridPlusController extends ChangeNotifier {
     // 4. Update data in FitGridController and DataSource
     final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
     if (_isAddingRow) {
-      final newRow = Map<String, dynamic>.from(_draftRow!);
+      var newRow = Map<String, dynamic>.from(_draftRow!);
+      if (_dataSource is AsyncPagedFitGridPlusDataSource &&
+          (_dataSource as AsyncPagedFitGridPlusDataSource).insert != null) {
+        final remoteInserted =
+            await (_dataSource as AsyncPagedFitGridPlusDataSource).insert!(
+              newRow,
+            );
+        if (remoteInserted != null) {
+          newRow = Map<String, dynamic>.from(remoteInserted);
+        }
+      }
       final pendingIdx = _pendingNewRow == null
           ? -1
           : allRows.indexOf(_pendingNewRow!);
@@ -552,14 +563,31 @@ class FitGridPlusController extends ChangeNotifier {
       _pendingNewRow = null;
     } else {
       final targetRow = _fitController!.data.view[_editingRowIndex!];
+      var updatedRow = Map<String, dynamic>.from(_draftRow!);
+      if (_dataSource is AsyncPagedFitGridPlusDataSource &&
+          (_dataSource as AsyncPagedFitGridPlusDataSource).update != null) {
+        final asyncDs = _dataSource as AsyncPagedFitGridPlusDataSource;
+        final Object key =
+            (targetRow[asyncDs.keyField] ??
+                    targetRow['id'] ??
+                    targetRow['ID'] ??
+                    _editingRowIndex!)
+                as Object;
+        final remoteUpdated = await asyncDs.update!(key, updatedRow);
+        if (remoteUpdated != null) {
+          updatedRow = Map<String, dynamic>.from(remoteUpdated);
+        }
+      }
       final globalIndex = allRows.indexOf(targetRow);
       if (globalIndex != -1) {
-        allRows[globalIndex] = Map<String, dynamic>.from(_draftRow!);
+        allRows[globalIndex] = updatedRow;
       }
     }
     _fitController!.data.rows = allRows;
     if (_dataSource is LocalFitGridPlusDataSource) {
       (_dataSource as LocalFitGridPlusDataSource).setData(allRows);
+    } else if (_dataSource is AsyncPagedFitGridPlusDataSource) {
+      await reloadRemotePage();
     }
     if (_activeDynamicDatasource != null &&
         !_activeDynamicDatasource!.isReadonly) {
@@ -610,11 +638,25 @@ class FitGridPlusController extends ChangeNotifier {
     }
 
     // 2. Remove row from dataset
+    if (_dataSource is AsyncPagedFitGridPlusDataSource &&
+        (_dataSource as AsyncPagedFitGridPlusDataSource).remove != null) {
+      final asyncDs = _dataSource as AsyncPagedFitGridPlusDataSource;
+      final Object key =
+          (targetRow[asyncDs.keyField] ??
+                  targetRow['id'] ??
+                  targetRow['ID'] ??
+                  rowIndex)
+              as Object;
+      final removed = await asyncDs.remove!(key, targetRow);
+      if (!removed) return false;
+    }
     final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
     allRows.remove(targetRow);
     _fitController!.data.rows = allRows;
     if (_dataSource is LocalFitGridPlusDataSource) {
       (_dataSource as LocalFitGridPlusDataSource).setData(allRows);
+    } else if (_dataSource is AsyncPagedFitGridPlusDataSource) {
+      await reloadRemotePage();
     }
     if (_activeDynamicDatasource != null &&
         !_activeDynamicDatasource!.isReadonly) {
@@ -781,7 +823,190 @@ class FitGridPlusController extends ChangeNotifier {
     }
   }
 
+  /// Whether the active data source performs server-side / async paging, sorting, and filtering.
+  bool get isRemotePaged =>
+      _dataSource is AsyncPagedFitGridPlusDataSource ||
+      _dataSource is LazyFitGridPlusDataSource;
+
+  /// Whether a remote/async page request is currently in flight.
+  bool get isRemoteLoading =>
+      (_dataSource is AsyncPagedFitGridPlusDataSource &&
+          (_dataSource as AsyncPagedFitGridPlusDataSource).isLoading) ||
+      _isRemoteFetching;
+
+  bool _isRemoteFetching = false;
+  Timer? _remoteDebounceTimer;
+  List<FitGridSortKey> _lastRemoteSortKeys = const [];
+  int _lastRemotePageIndex = 0;
+  int _lastRemotePageSize = 25;
+
+  /// Builds the current [FitGridPlusLoadOptions] reflecting active pagination, sorting, filtering, and search state.
+  FitGridPlusLoadOptions buildLoadOptions({int? pageOverride, int? pageSizeOverride}) {
+    final effectivePageSize = pageSizeOverride ?? pageSize;
+    final effectivePage = pageOverride ?? page;
+    final skip = (effectivePage - 1).clamp(0, 1 << 30) * effectivePageSize;
+
+    final sortDescriptors = <FitGridPlusSortDescriptor>[];
+    if (_fitController != null && _fitController!.data.sortKeys.isNotEmpty) {
+      for (final k in _fitController!.data.sortKeys) {
+        if (k.direction != FitGridSortDirection.none) {
+          sortDescriptors.add(
+            FitGridPlusSortDescriptor(
+              field: k.columnId,
+              descending: k.direction == FitGridSortDirection.descending,
+            ),
+          );
+        }
+      }
+    } else if (_activeSortColumn != null) {
+      sortDescriptors.add(
+        FitGridPlusSortDescriptor(
+          field: _activeSortColumn!,
+          descending: _isSortDescending,
+        ),
+      );
+    }
+
+    final filterDescriptors = <String, FitGridPlusFilterDescriptor>{};
+    for (final entry in _activeFilters.entries) {
+      final field = entry.key;
+      final op = (entry.value['operator'] as String?) ?? 'contains';
+      final val = entry.value['value'];
+      final val2 = entry.value['value2'];
+      final vals = (entry.value['values'] as List?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const <String>[];
+      if (op == 'isEmpty' ||
+          op == 'isNotEmpty' ||
+          (val != null && val.toString().trim().isNotEmpty) ||
+          vals.isNotEmpty) {
+        filterDescriptors[field] = FitGridPlusFilterDescriptor(
+          field: field,
+          operator: op,
+          value: val,
+          value2: val2,
+          values: vals,
+        );
+      }
+    }
+
+    return FitGridPlusLoadOptions(
+      skip: skip,
+      take: effectivePageSize,
+      page: effectivePage,
+      pageSize: effectivePageSize,
+      sort: sortDescriptors,
+      filters: filterDescriptors,
+      searchQuery: _searchQuery,
+      groupFields: List<String>.from(_activeGrouping),
+      requireTotalCount: true,
+    );
+  }
+
+  /// Triggers an asynchronous server/remote page load when bound to [AsyncPagedFitGridPlusDataSource] or [LazyFitGridPlusDataSource].
+  Future<void> reloadRemotePage({bool resetToFirstPage = false, bool debounced = false}) async {
+    if (!isRemotePaged || _disposed) return;
+
+    if (resetToFirstPage && _fitController != null) {
+      _lastRemotePageIndex = 0;
+      if (_fitController!.pagination.pageIndex != 0) {
+        _fitController!.pagination.removeListener(_onFitPaginationChanged);
+        _fitController!.pagination.pageIndex = 0;
+        _fitController!.pagination.addListener(_onFitPaginationChanged);
+      }
+    }
+
+    if (debounced) {
+      _remoteDebounceTimer?.cancel();
+      _remoteDebounceTimer = Timer(const Duration(milliseconds: 220), () {
+        if (!_disposed) {
+          reloadRemotePage(resetToFirstPage: false, debounced: false);
+        }
+      });
+      return;
+    }
+
+    _remoteDebounceTimer?.cancel();
+    final options = buildLoadOptions();
+    _isRemoteFetching = true;
+    notifyListeners();
+
+    try {
+      if (_dataSource is AsyncPagedFitGridPlusDataSource) {
+        final asyncDs = _dataSource as AsyncPagedFitGridPlusDataSource;
+        final result = await asyncDs.loadPage(options);
+        if (_disposed) return;
+        if (_fitController != null) {
+          _fitController!.remoteOperations = true;
+          _fitController!.pagination.removeListener(_onFitPaginationChanged);
+          _fitController!.pagination.rowCount = result.totalCount;
+          _fitController!.pagination.addListener(_onFitPaginationChanged);
+          _fitController!.data.rows = result.rows
+              .map((r) => Map<String, dynamic>.from(r))
+              .toList();
+        }
+      } else if (_dataSource is LazyFitGridPlusDataSource) {
+        final lazyDs = _dataSource as LazyFitGridPlusDataSource;
+        final rows = await lazyDs.fetch(
+          page: options.page,
+          pageSize: options.pageSize,
+          sortColumn: options.primarySortField,
+          descending: options.isPrimarySortDescending,
+          searchQuery: options.searchQuery,
+        );
+        if (_disposed) return;
+        if (_fitController != null) {
+          _fitController!.remoteOperations = true;
+          final total = lazyDs.totalRowCount > 0
+              ? lazyDs.totalRowCount
+              : (options.skip + rows.length + (rows.length >= options.pageSize ? options.pageSize : 0));
+          _fitController!.pagination.removeListener(_onFitPaginationChanged);
+          _fitController!.pagination.rowCount = total;
+          _fitController!.pagination.addListener(_onFitPaginationChanged);
+          _fitController!.data.rows = rows
+              .map((r) => Map<String, dynamic>.from(r))
+              .toList();
+        }
+      }
+    } finally {
+      _isRemoteFetching = false;
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+  }
+
+  void _onFitPaginationChanged() {
+    if (_disposed || _fitController == null) return;
+    final p = _fitController!.pagination;
+    if (isRemotePaged &&
+        (p.pageIndex != _lastRemotePageIndex || p.pageSize != _lastRemotePageSize)) {
+      final sizeChanged = p.pageSize != _lastRemotePageSize;
+      _lastRemotePageIndex = p.pageIndex;
+      _lastRemotePageSize = p.pageSize;
+      _pageSize = p.pageSize;
+      reloadRemotePage(resetToFirstPage: sizeChanged);
+      return;
+    }
+    _onFitControllerChanged();
+  }
+
   void _onFitControllerChanged() {
+    if (_disposed) return;
+    if (isRemotePaged && _fitController != null) {
+      final currentSortKeys = _fitController!.data.sortKeys;
+      if (!listEquals(currentSortKeys, _lastRemoteSortKeys)) {
+        _lastRemoteSortKeys = List<FitGridSortKey>.of(currentSortKeys);
+        _activeSortColumn = currentSortKeys.isNotEmpty
+            ? currentSortKeys.first.columnId
+            : null;
+        _isSortDescending = currentSortKeys.isNotEmpty &&
+            currentSortKeys.first.direction == FitGridSortDirection.descending;
+        reloadRemotePage(resetToFirstPage: true);
+        return;
+      }
+    }
     final phase = SchedulerBinding.instance.schedulerPhase;
     if (phase == SchedulerPhase.persistentCallbacks ||
         phase == SchedulerPhase.midFrameMicrotasks) {
@@ -810,6 +1035,7 @@ class FitGridPlusController extends ChangeNotifier {
       _fitController!.filter.removeListener(_onFitFilterChanged);
       _fitController!.range.removeListener(_onFitRangeChanged);
       _fitController!.details.removeListener(_onFitDetailsChanged);
+      _fitController!.pagination.removeListener(_onFitPaginationChanged);
     }
     _fitController =
         fitController ??
@@ -822,6 +1048,28 @@ class FitGridPlusController extends ChangeNotifier {
         );
     _columns = columns;
     _dataSource = dataSource;
+
+    final isRemote =
+        dataSource is AsyncPagedFitGridPlusDataSource ||
+        dataSource is LazyFitGridPlusDataSource;
+    _fitController!.remoteOperations = isRemote;
+
+    if (dataSource is AsyncPagedFitGridPlusDataSource) {
+      _isPaginationEnabled = true;
+      _pageSize = dataSource.initialPageSize;
+      _fitController!.pagination.enabled = true;
+      _fitController!.pagination.pageSize = _pageSize;
+      _fitController!.pagination.rowCount = dataSource.totalRowCount;
+    } else if (dataSource is LazyFitGridPlusDataSource) {
+      _isPaginationEnabled = true;
+      _fitController!.pagination.enabled = true;
+      _fitController!.pagination.pageSize = _pageSize;
+      _fitController!.pagination.rowCount = dataSource.totalRowCount;
+    }
+
+    _lastRemotePageIndex = _fitController!.pagination.pageIndex;
+    _lastRemotePageSize = _fitController!.pagination.pageSize;
+    _lastRemoteSortKeys = List<FitGridSortKey>.of(_fitController!.data.sortKeys);
 
     // Column width overrides
     for (final col in _columns) {
@@ -837,11 +1085,13 @@ class FitGridPlusController extends ChangeNotifier {
     _fitController!.filter.removeListener(_onFitFilterChanged);
     _fitController!.range.removeListener(_onFitRangeChanged);
     _fitController!.details.removeListener(_onFitDetailsChanged);
+    _fitController!.pagination.removeListener(_onFitPaginationChanged);
     _fitController!.data.addListener(_onFitControllerChanged);
     _fitController!.columns.addListener(_onFitControllerChanged);
     _fitController!.filter.addListener(_onFitFilterChanged);
     _fitController!.range.addListener(_onFitRangeChanged);
     _fitController!.details.addListener(_onFitDetailsChanged);
+    _fitController!.pagination.addListener(_onFitPaginationChanged);
 
     if (_masterDetailOptions?.initiallyExpandedKeys != null) {
       for (final key in _masterDetailOptions!.initiallyExpandedKeys!) {
@@ -1593,11 +1843,13 @@ class FitGridPlusController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _remoteDebounceTimer?.cancel();
     _fitController?.data.removeListener(_onFitControllerChanged);
     _fitController?.columns.removeListener(_onFitControllerChanged);
     _fitController?.filter.removeListener(_onFitFilterChanged);
     _fitController?.range.removeListener(_onFitRangeChanged);
     _fitController?.details.removeListener(_onFitDetailsChanged);
+    _fitController?.pagination.removeListener(_onFitPaginationChanged);
     super.dispose();
   }
 
@@ -1672,6 +1924,9 @@ class FitGridPlusController extends ChangeNotifier {
         if (entry.value.values.isNotEmpty)
           'values': entry.value.values.toList(),
       };
+    }
+    if (isRemotePaged) {
+      reloadRemotePage(resetToFirstPage: true, debounced: true);
     }
     final phase = SchedulerBinding.instance.schedulerPhase;
     if (phase == SchedulerPhase.persistentCallbacks ||
@@ -1885,6 +2140,9 @@ class FitGridPlusController extends ChangeNotifier {
     final actualField = _resolveField(field) ?? field;
     _activeFilters[actualField] = {'operator': operator, 'value': value};
     _applyActiveFilters();
+    if (isRemotePaged) {
+      reloadRemotePage(resetToFirstPage: true);
+    }
     notifyListeners();
   }
 
@@ -1902,6 +2160,9 @@ class FitGridPlusController extends ChangeNotifier {
       _activeFilters[actualField] = {'operator': op, 'value': val};
     }
     _applyActiveFilters();
+    if (isRemotePaged) {
+      reloadRemotePage(resetToFirstPage: true);
+    }
     notifyListeners();
   }
 
@@ -1910,9 +2171,17 @@ class FitGridPlusController extends ChangeNotifier {
     final actualField = _resolveField(field) ?? field;
     _activeFilters.remove(field);
     _activeFilters.remove(actualField);
-    _fitController?.filter.setFilter(actualField, null);
-    if (actualField != field) {
-      _fitController?.filter.setFilter(field, null);
+    _isApplyingFilters = true;
+    try {
+      _fitController?.filter.setFilter(actualField, null);
+      if (actualField != field) {
+        _fitController?.filter.setFilter(field, null);
+      }
+    } finally {
+      _isApplyingFilters = false;
+    }
+    if (isRemotePaged) {
+      reloadRemotePage(resetToFirstPage: true);
     }
     notifyListeners();
   }
@@ -1920,7 +2189,15 @@ class FitGridPlusController extends ChangeNotifier {
   /// Clears all column filters.
   void clearAllFilters() {
     _activeFilters.clear();
-    _fitController?.filter.clearColumnFilters();
+    _isApplyingFilters = true;
+    try {
+      _fitController?.filter.clearColumnFilters();
+    } finally {
+      _isApplyingFilters = false;
+    }
+    if (isRemotePaged) {
+      reloadRemotePage(resetToFirstPage: true);
+    }
     notifyListeners();
   }
 
@@ -2208,8 +2485,12 @@ class FitGridPlusController extends ChangeNotifier {
 
   /// Applies global text search across all columns.
   void search(String query, {bool notify = true}) {
+    final changed = _searchQuery != query;
     _searchQuery = query;
     _fitController?.filter.query = query.trim();
+    if (isRemotePaged && changed) {
+      reloadRemotePage(resetToFirstPage: true, debounced: notify);
+    }
     if (notify) {
       notifyListeners();
     }
@@ -2300,6 +2581,10 @@ class FitGridPlusController extends ChangeNotifier {
     _fitController?.clearSort();
     _activeSortColumn = null;
     _isSortDescending = false;
+    if (isRemotePaged) {
+      _lastRemoteSortKeys = const [];
+      reloadRemotePage(resetToFirstPage: true);
+    }
     notifyListeners();
   }
 
@@ -2425,6 +2710,24 @@ class FitGridPlusController extends ChangeNotifier {
   /// Resets grid to default state.
   void reset() {
     clearGrouping();
+    if (isRemotePaged) {
+      _activeFilters.clear();
+      _isApplyingFilters = true;
+      try {
+        _fitController?.filter.clear();
+      } finally {
+        _isApplyingFilters = false;
+      }
+      _searchQuery = '';
+      _fitController?.clearSort();
+      _activeSortColumn = null;
+      _isSortDescending = false;
+      _lastRemoteSortKeys = const [];
+      showAllColumns();
+      reloadRemotePage(resetToFirstPage: true);
+      notifyListeners();
+      return;
+    }
     clearAllFilters();
     clearSearch();
     clearSorting();

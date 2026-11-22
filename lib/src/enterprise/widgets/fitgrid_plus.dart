@@ -236,12 +236,21 @@ class _FitGridPlusState extends State<FitGridPlus> {
       }
     }
 
-    final shouldPaginate = widget.enablePagination;
+    final isRemoteData =
+        widget.dataSource is AsyncPagedFitGridPlusDataSource ||
+        widget.dataSource is LazyFitGridPlusDataSource;
+    final shouldPaginate = widget.enablePagination || isRemoteData;
+    final effectivePageSize =
+        widget.pageSize ??
+        (widget.dataSource is AsyncPagedFitGridPlusDataSource
+            ? (widget.dataSource as AsyncPagedFitGridPlusDataSource)
+                  .initialPageSize
+            : 40);
     _fitController.pagination.enabled = shouldPaginate;
-    _fitController.pagination.pageSize = widget.pageSize ?? 40;
+    _fitController.pagination.pageSize = effectivePageSize;
     _controller.setPagination(
       shouldPaginate,
-      pageSize: widget.pageSize ?? 40,
+      pageSize: effectivePageSize,
       notify: false,
     );
 
@@ -257,7 +266,9 @@ class _FitGridPlusState extends State<FitGridPlus> {
     _controller.addListener(_onControllerChanged);
 
     _loadData();
-    widget.dataSource.addListener(_onDataSourceChanged);
+    if (!isRemoteData) {
+      widget.dataSource.addListener(_onDataSourceChanged);
+    }
   }
 
   bool _hasRestoredSettings = false;
@@ -297,7 +308,12 @@ class _FitGridPlusState extends State<FitGridPlus> {
     super.didUpdateWidget(oldWidget);
     if (widget.dataSource != oldWidget.dataSource) {
       oldWidget.dataSource.removeListener(_onDataSourceChanged);
-      widget.dataSource.addListener(_onDataSourceChanged);
+      final isRemoteData =
+          widget.dataSource is AsyncPagedFitGridPlusDataSource ||
+          widget.dataSource is LazyFitGridPlusDataSource;
+      if (!isRemoteData) {
+        widget.dataSource.addListener(_onDataSourceChanged);
+      }
       _controller.attach(
         fitController: _fitController,
         columns: widget.dataSource.columns,
@@ -1059,6 +1075,16 @@ class _FitGridPlusState extends State<FitGridPlus> {
   }
 
   Future<void> _loadData() async {
+    if (_controller.isRemotePaged) {
+      await _controller.reloadRemotePage();
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+        _restoreInitialSettingsIfNeeded();
+      }
+      return;
+    }
     final isLocalData = widget.dataSource is LocalFitGridPlusDataSource;
     if (!isLocalData && !_isLoading && mounted) {
       setState(() => _isLoading = true);
@@ -1116,6 +1142,12 @@ class _FitGridPlusState extends State<FitGridPlus> {
                   ),
                 if (_controller.viewMode != FitGridPlusViewMode.card)
                   FitGridPlusGroupPanel(controller: _controller),
+                if (_controller.isRemoteLoading)
+                  LinearProgressIndicator(
+                    minHeight: 2,
+                    color: colorScheme.primary,
+                    backgroundColor: Colors.transparent,
+                  ),
                 Expanded(child: _buildBody(context, effectiveTheme, isDark)),
                 if (_controller.viewMode != FitGridPlusViewMode.card)
                   _buildSelectionStatusBar(context),

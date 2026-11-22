@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3
+
+- **DevExtreme-Style Async Paged Data Loader (`AsyncPagedFitGridPlusDataSource`)**:
+  - Added `AsyncPagedFitGridPlusDataSource` for asynchronous server-side pagination (`skip` / `take` / `page` / `pageSize`), multi-column sorting, structured column filtering, global search, and remote CRUD hooks (`insert`, `update`, `remove`).
+  - Added `FitGridPlusLoadOptions`, `FitGridPlusLoadResult`, `FitGridPlusSortDescriptor`, and `FitGridPlusFilterDescriptor` with built-in serialization to DevExtreme `LoadOptions` (`toDevExtremeParams()`, `toDevExtremeFilterExpression()`) and flat REST query parameters (`toRestQueryParameters()`).
+  - Added `remoteOperations` mode on `FitGridController` / `FitGridDataState` so server-sorted and server-filtered pages render directly while preserving header sort priority indicators, filter row state, and full `totalCount` pagination controls.
+  - Added Feature 8 interactive showcase example (`AsyncPagedDataExamplePage`) with live `LoadOptions` JSON payload inspector and simulated server latency slider.
+
 ## 0.1.2
    - update all depencies to latest stable version
 
