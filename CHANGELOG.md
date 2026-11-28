@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.4
+
+- **Mobile Full-Screen Dialogs & Responsive Layouts**:
+  - Updated `FitGridPlusPivotChooserDialog`, `FitGridPlusColumnEditorDialog`, `FitGridPlusColumnsEditorDialog`, and `FitGridPlusDataAuditorDialog` to render full-screen (`Dialog.fullscreen`) on mobile viewports (`< 600px`).
+  - Fixed header row overflow and squished horizontal split layout in `FitGridPlusPivotChooserDialog` on mobile by switching to a clean vertical scrollable layout with accessible field search, row/column/data measure zones, and chart options.
+  - Cleaned up UI labels across dialogs.
+
 ## 0.1.3
 
 - **DevExtreme-Style Async Paged Data Loader (`AsyncPagedFitGridPlusDataSource`)**:
