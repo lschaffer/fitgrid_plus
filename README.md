@@ -264,6 +264,10 @@ final sheet = await _controller.importExcel(context: context);
 
 ## 🔎 Filter Builder, Bottom Filter Panel & Programmatic Filtering
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/lschaffer/fitgrid_plus/main/example_filter_builder.png" alt="FitGrid Plus Filter Builder Dialog" width="100%" />
+</p>
+
 Configure default filters, toggle the bottom Filter Panel or toolbar Filter Builder icon, and define custom operations:
 
 ```dart
