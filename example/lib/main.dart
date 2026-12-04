@@ -10,6 +10,7 @@ import 'examples/excel_import_example.dart';
 import 'examples/data_auditor_example.dart';
 import 'examples/mobile_card_view_example.dart';
 import 'examples/async_paged_data_example.dart';
+import 'examples/filter_builder_example.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -89,6 +90,14 @@ enum ShowcaseDemo {
     icon: Icons.cloud_sync_rounded,
     badge: 'Remote Store',
     sourceFilePath: 'example/lib/examples/async_paged_data_example.dart',
+  ),
+  filterBuilder(
+    id: 'filter_builder',
+    title: 'Feature 9: Filter Builder & Panel',
+    subtitle: 'Visual condition tree, bottom filter bar, custom ops & runtime API',
+    icon: Icons.filter_list_rounded,
+    badge: 'Filtering',
+    sourceFilePath: 'example/lib/examples/filter_builder_example.dart',
   );
 
   final String id;
@@ -455,6 +464,11 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
         );
       case ShowcaseDemo.asyncPagedData:
         return AsyncPagedDataExamplePage(
+          isDarkMode: widget.isDarkMode,
+          onToggleTheme: widget.onToggleTheme,
+        );
+      case ShowcaseDemo.filterBuilder:
+        return FilterBuilderExamplePage(
           isDarkMode: widget.isDarkMode,
           onToggleTheme: widget.onToggleTheme,
         );

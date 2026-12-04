@@ -49,6 +49,43 @@ class FitGridFilterState<T> extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool _columnFiltersEnabled = true;
+
+  /// Whether [_columnFilters] and [_filters] are evaluated when building the
+  /// active predicate. When false, filter row state is preserved but paused
+  /// (or superseded by [expressionPredicate]).
+  bool get columnFiltersEnabled => _columnFiltersEnabled;
+  set columnFiltersEnabled(bool value) {
+    if (_columnFiltersEnabled == value) return;
+    _columnFiltersEnabled = value;
+    _shapeRevision++;
+    notifyListeners();
+  }
+
+  FitGridRowPredicate<T>? _expressionPredicate;
+
+  /// Optional predicate evaluating structured filter expression trees.
+  FitGridRowPredicate<T>? get expressionPredicate => _expressionPredicate;
+  set expressionPredicate(FitGridRowPredicate<T>? value) {
+    if (identical(_expressionPredicate, value)) return;
+    _expressionPredicate = value;
+    _shapeRevision++;
+    notifyListeners();
+  }
+
+  FitGridRowPredicate<T>? _dataSourcePredicate;
+
+  /// Programmatic data-source pre-filter predicate that stays enforced
+  /// regardless of [columnFiltersEnabled] and is preserved across
+  /// [clearColumnFilters] and default [clear].
+  FitGridRowPredicate<T>? get dataSourcePredicate => _dataSourcePredicate;
+  set dataSourcePredicate(FitGridRowPredicate<T>? value) {
+    if (identical(_dataSourcePredicate, value)) return;
+    _dataSourcePredicate = value;
+    _shapeRevision++;
+    notifyListeners();
+  }
+
   final Map<String, FitGridRowPredicate<T>> _columnFilters =
       <String, FitGridRowPredicate<T>>{};
 
@@ -78,7 +115,10 @@ class FitGridFilterState<T> extends ChangeNotifier {
   };
 
   bool get isEmpty =>
-      _query.isEmpty && _columnFilters.isEmpty && _filters.isEmpty;
+      _query.isEmpty &&
+      (!_columnFiltersEnabled || (_columnFilters.isEmpty && _filters.isEmpty)) &&
+      _expressionPredicate == null &&
+      _dataSourcePredicate == null;
 
   /// Sets, or with null clears, a column's filter.
   ///
@@ -108,20 +148,37 @@ class FitGridFilterState<T> extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Clears every column filter, of both kinds, leaving the search.
+  /// Clears every UI column filter and expression filter, leaving the search
+  /// and [dataSourcePredicate].
   void clearColumnFilters() {
-    if (_columnFilters.isEmpty && _filters.isEmpty) return;
+    if (_columnFilters.isEmpty &&
+        _filters.isEmpty &&
+        _expressionPredicate == null) {
+      return;
+    }
     _columnFilters.clear();
     _filters.clear();
+    _expressionPredicate = null;
     _shapeRevision++;
     notifyListeners();
   }
 
-  void clear() {
-    if (isEmpty) return;
+  void clear({bool includeDataSource = false}) {
+    final hasDataSource = includeDataSource && _dataSourcePredicate != null;
+    if (_query.isEmpty &&
+        _columnFilters.isEmpty &&
+        _filters.isEmpty &&
+        _expressionPredicate == null &&
+        !hasDataSource) {
+      return;
+    }
     _query = '';
     _columnFilters.clear();
     _filters.clear();
+    _expressionPredicate = null;
+    if (includeDataSource) {
+      _dataSourcePredicate = null;
+    }
     _shapeRevision++;
     notifyListeners();
   }
@@ -203,22 +260,30 @@ class FitGridFilterState<T> extends ChangeNotifier {
           if (column.searchable) column,
     ];
     final filters = <FitGridRowPredicate<T>>[];
-    for (final entry in _columnFilters.entries) {
-      // A filter on a column that has since been removed is dropped rather
-      // than kept alive against a column nobody can see to clear it.
-      if (columns.any((column) => column.id == entry.key)) {
-        filters.add(entry.value);
+    if (_columnFiltersEnabled) {
+      for (final entry in _columnFilters.entries) {
+        // A filter on a column that has since been removed is dropped rather
+        // than kept alive against a column nobody can see to clear it.
+        if (columns.any((column) => column.id == entry.key)) {
+          filters.add(entry.value);
+        }
+      }
+
+      for (final entry in _filters.entries) {
+        final column = _columnById(columns, entry.key);
+        final spec = column?.filter;
+        if (column == null || spec == null) continue;
+        final filter = entry.value;
+        filters.add(
+          (T row) => filter.matches(column.value(row), spec.typedValueOf(row)),
+        );
       }
     }
-
-    for (final entry in _filters.entries) {
-      final column = _columnById(columns, entry.key);
-      final spec = column?.filter;
-      if (column == null || spec == null) continue;
-      final filter = entry.value;
-      filters.add(
-        (T row) => filter.matches(column.value(row), spec.typedValueOf(row)),
-      );
+    if (_expressionPredicate != null) {
+      filters.add(_expressionPredicate!);
+    }
+    if (_dataSourcePredicate != null) {
+      filters.add(_dataSourcePredicate!);
     }
     // Everything asked for was on a hidden or removed column: nothing narrows.
     if (query.isEmpty && filters.isEmpty) return null;

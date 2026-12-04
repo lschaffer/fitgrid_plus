@@ -401,6 +401,9 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
               case 'filter':
                 widget.controller.toggleColumnFilterRow();
                 break;
+              case 'filter_builder':
+                widget.controller.showFilterBuilderDialog(context);
+                break;
               case 'reset':
                 widget.controller.reset();
                 _searchCtrl.clear();
@@ -504,6 +507,28 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                 ],
               ),
             ),
+            if (widget.controller.showFilterBuilderButton)
+              PopupMenuItem(
+                value: 'filter_builder',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.filter_list_rounded,
+                      size: 18,
+                      color:
+                          widget.controller.hasFilterBuilderExpression &&
+                              widget.controller.filterEnabled
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'Filter Builder...',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
             const PopupMenuItem(
               value: 'export',
               child: Row(
@@ -612,6 +637,40 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
           tooltip: 'Toggle Filter Row',
           onPressed: widget.controller.toggleColumnFilterRow,
         ),
+        if (widget.controller.showFilterBuilderButton)
+          IconButton(
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  Icons.filter_list_rounded,
+                  size: 20,
+                  color:
+                      widget.controller.hasFilterBuilderExpression &&
+                          widget.controller.filterEnabled
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                ),
+                if (widget.controller.hasFilterBuilderExpression &&
+                    widget.controller.filterEnabled)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            tooltip: 'Filter Builder',
+            onPressed: () =>
+                widget.controller.showFilterBuilderDialog(context),
+          ),
         IconButton(
           icon: Icon(
             widget.controller.viewMode == FitGridPlusViewMode.card

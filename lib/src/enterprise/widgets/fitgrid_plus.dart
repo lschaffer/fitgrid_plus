@@ -10,11 +10,13 @@ import '../models/fitgrid_plus_conditional_format.dart';
 import '../models/fitgrid_plus_context_action.dart';
 import '../models/fitgrid_plus_data_source.dart';
 import '../models/fitgrid_plus_editing_options.dart';
+import '../models/fitgrid_plus_filter_builder_options.dart';
 import '../models/fitgrid_plus_master_detail.dart';
 import '../models/fitgrid_plus_view_mode.dart';
 import '../theme/fitgrid_plus_theme.dart';
 import 'fitgrid_plus_card_view.dart';
 import 'fitgrid_plus_context_menu.dart';
+import 'fitgrid_plus_filter_panel.dart';
 import 'fitgrid_plus_group_panel.dart';
 import 'fitgrid_plus_pivot_chart.dart';
 import 'fitgrid_plus_toolbar.dart';
@@ -110,6 +112,33 @@ class FitGridPlus extends StatefulWidget {
   /// Optional column groups (banded headers) to display above column headers.
   final List<FitGridColumnGroup>? columnGroups;
 
+  /// Whether to show the bottom Filter Panel summarizing the active filter expression.
+  final bool? showFilterPanel;
+
+  /// Whether to show the Filter Builder action icon in the grid toolbar.
+  final bool showFilterBuilderButton;
+
+  /// Optional initial structured filter expression applied when the grid mounts.
+  final dynamic initialFilterValue;
+
+  /// Optional initial programmatic pre-filter expression enforced at the data-source layer.
+  final dynamic initialDataSourceFilter;
+
+  /// Whether the inline Filter Row stays synchronized with the Filter Builder and Filter Panel.
+  final bool filterSyncEnabled;
+
+  /// Optional configuration for the bottom Filter Panel.
+  final FitGridPlusFilterPanelOptions? filterPanelOptions;
+
+  /// Optional configuration for the integrated Filter Builder condition tree.
+  final FitGridPlusFilterBuilderOptions? filterBuilderOptions;
+
+  /// Optional configuration for the Filter Builder popup dialog.
+  final FitGridPlusFilterBuilderPopupOptions? filterBuilderPopupOptions;
+
+  /// Callback invoked whenever the structured UI filter expression changes.
+  final void Function(List<dynamic>? filterExpression)? onFilterValueChanged;
+
   const FitGridPlus({
     super.key,
     required this.dataSource,
@@ -140,6 +169,15 @@ class FitGridPlus extends StatefulWidget {
     this.viewMode,
     this.cardViewOptions,
     this.contextMenuConfiguration,
+    this.showFilterPanel,
+    this.showFilterBuilderButton = true,
+    this.initialFilterValue,
+    this.initialDataSourceFilter,
+    this.filterSyncEnabled = true,
+    this.filterPanelOptions,
+    this.filterBuilderOptions,
+    this.filterBuilderPopupOptions,
+    this.onFilterValueChanged,
   });
 
   @override
@@ -209,6 +247,47 @@ class _FitGridPlusState extends State<FitGridPlus> {
             : null);
     if (initialMasterDetail != null) {
       _controller.setMasterDetailOptions(initialMasterDetail, notify: false);
+    }
+
+    if (widget.filterBuilderOptions != null) {
+      _controller.setFilterBuilderOptions(
+        widget.filterBuilderOptions!,
+        notify: false,
+      );
+    }
+    if (widget.filterBuilderPopupOptions != null) {
+      _controller.setFilterBuilderPopupOptions(
+        widget.filterBuilderPopupOptions!,
+        notify: false,
+      );
+    }
+    if (widget.filterPanelOptions != null) {
+      _controller.setFilterPanelOptions(
+        widget.filterPanelOptions!,
+        notify: false,
+      );
+      _controller.setFilterEnabled(
+        widget.filterPanelOptions!.filterEnabled,
+        notify: false,
+      );
+    }
+    _controller.setShowFilterPanel(
+      widget.showFilterPanel ?? widget.filterPanelOptions?.visible ?? true,
+      notify: false,
+    );
+    _controller.setShowFilterBuilderButton(
+      widget.showFilterBuilderButton,
+      notify: false,
+    );
+    _controller.setFilterSyncEnabled(widget.filterSyncEnabled, notify: false);
+    if (widget.onFilterValueChanged != null) {
+      _controller.setOnFilterValueChanged(widget.onFilterValueChanged);
+    }
+    if (widget.initialFilterValue != null) {
+      _controller.setFilterValue(widget.initialFilterValue, notify: false);
+    }
+    if (widget.initialDataSourceFilter != null) {
+      _controller.filter(widget.initialDataSourceFilter, notify: false);
     }
 
     _lastEditMode = _controller.editingOptions.mode;
@@ -363,6 +442,46 @@ class _FitGridPlusState extends State<FitGridPlus> {
         pageSize: widget.pageSize,
         notify: false,
       );
+    }
+    if (widget.showFilterPanel != oldWidget.showFilterPanel ||
+        widget.filterPanelOptions != oldWidget.filterPanelOptions) {
+      if (widget.filterPanelOptions != null) {
+        _controller.setFilterPanelOptions(
+          widget.filterPanelOptions!,
+          notify: false,
+        );
+      }
+      _controller.setShowFilterPanel(
+        widget.showFilterPanel ?? widget.filterPanelOptions?.visible ?? true,
+        notify: false,
+      );
+    }
+    if (widget.showFilterBuilderButton != oldWidget.showFilterBuilderButton) {
+      _controller.setShowFilterBuilderButton(
+        widget.showFilterBuilderButton,
+        notify: false,
+      );
+    }
+    if (widget.filterSyncEnabled != oldWidget.filterSyncEnabled) {
+      _controller.setFilterSyncEnabled(widget.filterSyncEnabled, notify: false);
+    }
+    if (widget.filterBuilderOptions != oldWidget.filterBuilderOptions &&
+        widget.filterBuilderOptions != null) {
+      _controller.setFilterBuilderOptions(
+        widget.filterBuilderOptions!,
+        notify: false,
+      );
+    }
+    if (widget.filterBuilderPopupOptions !=
+            oldWidget.filterBuilderPopupOptions &&
+        widget.filterBuilderPopupOptions != null) {
+      _controller.setFilterBuilderPopupOptions(
+        widget.filterBuilderPopupOptions!,
+        notify: false,
+      );
+    }
+    if (widget.onFilterValueChanged != oldWidget.onFilterValueChanged) {
+      _controller.setOnFilterValueChanged(widget.onFilterValueChanged);
     }
   }
 
@@ -1149,6 +1268,8 @@ class _FitGridPlusState extends State<FitGridPlus> {
                     backgroundColor: Colors.transparent,
                   ),
                 Expanded(child: _buildBody(context, effectiveTheme, isDark)),
+                if (_controller.viewMode != FitGridPlusViewMode.card)
+                  FitGridPlusFilterPanel(controller: _controller),
                 if (_controller.viewMode != FitGridPlusViewMode.card)
                   _buildSelectionStatusBar(context),
               ],

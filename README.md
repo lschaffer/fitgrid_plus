@@ -47,6 +47,10 @@ A high-performance, enterprise-grade virtualized canvas **DataGrid** for Flutter
 - **🧹 Deterministic Data Quality Auditor & Cleaner**:
   - Detects duplicate records, trailing whitespace, invalid emails, date anomalies, and numerical inconsistencies.
   - 1-click anomaly cleaner with detailed audit reports.
+- **🔎 DevExtreme-Style Filter Builder & Bottom Filter Panel**:
+  - Visual nested condition tree (`And`, `Or`, `Not And`, `Not Or`) with type-aware editors, multi-value checklists, date pickers, and custom operations.
+  - Bottom Filter Panel displaying active expressions with enable/disable checkbox, click-to-edit launcher, and `Clear` button.
+  - Programmatic `controller.filter(filterExpr)` pre-filter API that stays isolated from UI clear actions alongside `getCombinedFilter()` and `clearFilter()`.
 - **💾 Layout & State Persistence**:
   - Automatically saves and restores column order, column widths, visibility, grouping, filters, and sort orders via `SharedPreferences`.
 
@@ -254,6 +258,48 @@ final savedPath = await _controller.exportTableWithSaveDialog(fileName: 'orders_
 
 // Import from file bytes or picker
 final sheet = await _controller.importExcel(context: context);
+```
+
+---
+
+## 🔎 Filter Builder, Bottom Filter Panel & Programmatic Filtering
+
+Configure default filters, toggle the bottom Filter Panel or toolbar Filter Builder icon, and define custom operations:
+
+```dart
+FitGridPlus(
+  controller: _controller,
+  dataSource: _dataSource,
+  showFilterPanel: true,
+  showFilterBuilderButton: true,
+  filterSyncEnabled: true,
+  initialFilterValue: [
+    ['amount', '>', 500],
+    'and',
+    ['status', 'anyof', ['Delivered', 'Processing']],
+  ],
+  filterBuilderOptions: FitGridPlusFilterBuilderOptions(
+    customOperations: [
+      FitGridPlusCustomFilterOperation(
+        name: 'isZero',
+        caption: 'Is Zero',
+        dataTypes: const {FitGridPlusColumnType.number, FitGridPlusColumnType.currency},
+        hasValue: false,
+        calculateFilterExpression: (_, col) => [col.field, '=', 0],
+      ),
+    ],
+  ),
+);
+
+// Apply a programmatic data-source pre-filter (unaffected by UI Clear)
+_controller.filter([
+  ['amount', '>', 1000],
+  'and',
+  ['amount', '<=', 2000],
+]);
+
+// Clear programmatically when needed
+_controller.clearFilter('dataSource');
 ```
 
 ---

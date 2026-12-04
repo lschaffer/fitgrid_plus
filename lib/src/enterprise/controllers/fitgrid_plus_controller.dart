@@ -20,6 +20,8 @@ import '../models/fitgrid_plus_data_auditor.dart';
 import '../models/fitgrid_plus_data_source.dart';
 import '../models/fitgrid_plus_dynamic_datasource.dart';
 import '../models/fitgrid_plus_editing_options.dart';
+import '../models/fitgrid_plus_filter_builder_options.dart';
+import '../models/fitgrid_plus_filter_expression.dart';
 import '../models/fitgrid_plus_master_detail.dart';
 import '../models/fitgrid_plus_pivot.dart';
 import '../models/fitgrid_plus_range_summary.dart';
@@ -28,6 +30,7 @@ import '../widgets/fitgrid_plus_column_editor_dialog.dart';
 import '../widgets/fitgrid_plus_columns_editor_dialog.dart';
 import '../widgets/fitgrid_plus_data_auditor_dialog.dart';
 import '../widgets/fitgrid_plus_excel_dialogs.dart';
+import '../widgets/fitgrid_plus_filter_builder_dialog.dart';
 import '../widgets/fitgrid_plus_form_dialog.dart';
 
 /// Controller coordinating grid state, grouping, filtering, sorting,
@@ -56,6 +59,19 @@ class FitGridPlusController extends ChangeNotifier {
   bool _showColumnFilterRow = true;
   bool _showGroupPanel = true;
   bool _isApplyingFilters = false;
+  FitGridPlusFilterNode? _filterNode;
+  bool _filterEnabled = true;
+  bool _filterSyncEnabled = true;
+  FitGridPlusFilterNode? _dataSourceFilterNode;
+  bool _showFilterPanel = true;
+  bool _showFilterBuilderButton = true;
+  FitGridPlusFilterBuilderOptions _filterBuilderOptions =
+      const FitGridPlusFilterBuilderOptions();
+  FitGridPlusFilterBuilderPopupOptions _filterBuilderPopupOptions =
+      const FitGridPlusFilterBuilderPopupOptions();
+  FitGridPlusFilterPanelOptions _filterPanelOptions =
+      const FitGridPlusFilterPanelOptions();
+  void Function(List<dynamic>? filterExpression)? _onFilterValueChanged;
   FitGridPlusViewMode _viewMode = FitGridPlusViewMode.grid;
 
   /// Current layout mode: [FitGridPlusViewMode.grid] (DataGrid) or [FitGridPlusViewMode.card] (card feed).
@@ -900,6 +916,10 @@ class FitGridPlusController extends ChangeNotifier {
       filters: filterDescriptors,
       searchQuery: _searchQuery,
       groupFields: List<String>.from(_activeGrouping),
+      filterExpression: getCombinedFilter(
+        includeDataSourceFilter: true,
+        expandCustomOperations: true,
+      ),
       requireTotalCount: true,
     );
   }
@@ -1122,6 +1142,13 @@ class FitGridPlusController extends ChangeNotifier {
       _fitController!.pagination.pageSize = _pageSize;
     }
 
+    if (_filterNode != null && _filterSyncEnabled) {
+      _syncFilterNodeToFilterRow();
+    } else if (_activeFilters.isNotEmpty) {
+      _applyActiveFilters();
+    }
+    _applyAllFilterPredicates();
+
     if (notify) {
       notifyListeners();
     }
@@ -1173,9 +1200,12 @@ class FitGridPlusController extends ChangeNotifier {
 
     _activeGrouping.clear();
     _activeFilters.clear();
+    _filterNode = null;
+    _dataSourceFilterNode = null;
     _activeSortColumn = null;
     _searchQuery = '';
     _hiddenFields.clear();
+    _applyAllFilterPredicates();
 
     FitGridPlusDynamicStorage.setActiveDatasourceName(descriptor.name);
     notifyListeners();
@@ -1203,10 +1233,13 @@ class FitGridPlusController extends ChangeNotifier {
 
     _activeGrouping.clear();
     _activeFilters.clear();
+    _filterNode = null;
+    _dataSourceFilterNode = null;
     _activeSortColumn = null;
     _searchQuery = '';
     _hiddenFields.clear();
     _activeExcelWorkbook = null;
+    _applyAllFilterPredicates();
 
     FitGridPlusDynamicStorage.setActiveDatasourceName(null);
     notifyListeners();
@@ -1925,6 +1958,14 @@ class FitGridPlusController extends ChangeNotifier {
           'values': entry.value.values.toList(),
       };
     }
+    if (_filterSyncEnabled) {
+      _mergeFilterRowIntoFilterNode(currentFilters);
+      if (currentFilters.isNotEmpty) {
+        _filterEnabled = true;
+      }
+      _applyAllFilterPredicates();
+      _onFilterValueChanged?.call(filterValue);
+    }
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true, debounced: true);
     }
@@ -2123,12 +2164,703 @@ class FitGridPlusController extends ChangeNotifier {
 
         _fitController!.filter.setFilter(
           field,
-          FitGridColumnFilter(operator: op, value: operand, values: setValues),
+          FitGridColumnFilter(
+            operator: op,
+            value: operand,
+            value2: entry.value['value2'],
+            values: setValues,
+          ),
         );
       }
     } finally {
       _isApplyingFilters = false;
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Filter Builder, Bottom Filter Panel & Programmatic Filter Expression API
+  // ---------------------------------------------------------------------------
+
+  /// Current structured filter expression array built by the Filter Builder
+  /// or synchronized from column filters, or null when empty.
+  List<dynamic>? get filterValue => _filterNode?.toExpression();
+
+  /// Current parsed filter expression AST node, or null when empty.
+  FitGridPlusFilterNode? get filterNode => _filterNode;
+
+  /// Whether a Filter Builder expression is currently defined (even if paused).
+  bool get hasFilterBuilderExpression => _filterNode != null;
+
+  /// Whether any filter (column filters, Filter Builder, search, or data-source
+  /// pre-filter) is currently active on the grid.
+  bool get hasActiveFilter =>
+      _activeFilters.isNotEmpty ||
+      (_filterNode != null && _filterEnabled) ||
+      _dataSourceFilterNode != null ||
+      _searchQuery.trim().isNotEmpty;
+
+  /// Whether the Filter Panel's active expression is currently enforced.
+  bool get filterEnabled => _filterEnabled;
+  set filterEnabled(bool value) => setFilterEnabled(value);
+
+  /// Enables or disables enforcement of the UI filter expression without clearing it.
+  void setFilterEnabled(bool enabled, {bool notify = true}) {
+    if (_filterEnabled == enabled) return;
+    _filterEnabled = enabled;
+    _applyAllFilterPredicates();
+    if (isRemotePaged) {
+      reloadRemotePage(resetToFirstPage: true);
+    }
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  /// Whether the Filter Row stays synchronized with the Filter Builder & Filter Panel.
+  bool get filterSyncEnabled => _filterSyncEnabled;
+  set filterSyncEnabled(bool value) => setFilterSyncEnabled(value);
+
+  /// Sets whether Filter Row and Filter Builder stay synchronized.
+  void setFilterSyncEnabled(bool enabled, {bool notify = true}) {
+    if (_filterSyncEnabled == enabled) return;
+    _filterSyncEnabled = enabled;
+    if (enabled) {
+      if (_filterNode != null) {
+        _syncFilterNodeToFilterRow();
+      } else if (_fitController != null &&
+          _fitController!.filter.filters.isNotEmpty) {
+        _mergeFilterRowIntoFilterNode(_fitController!.filter.filters);
+      }
+    }
+    _applyAllFilterPredicates();
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  /// Whether the bottom Filter Panel bar is visible.
+  bool get showFilterPanel => _showFilterPanel;
+  set showFilterPanel(bool value) {
+    if (_showFilterPanel == value) return;
+    _showFilterPanel = value;
+    notifyListeners();
+  }
+
+  /// Toggles visibility of the bottom Filter Panel.
+  void toggleFilterPanel() {
+    _showFilterPanel = !_showFilterPanel;
+    notifyListeners();
+  }
+
+  /// Whether the Filter Builder action icon is visible in the toolbar.
+  bool get showFilterBuilderButton => _showFilterBuilderButton;
+  set showFilterBuilderButton(bool value) {
+    if (_showFilterBuilderButton == value) return;
+    _showFilterBuilderButton = value;
+    notifyListeners();
+  }
+
+  /// Sets visibility of the Filter Builder toolbar icon without notifying if [notify] is false.
+  void setShowFilterBuilderButton(bool value, {bool notify = true}) {
+    if (_showFilterBuilderButton == value) return;
+    _showFilterBuilderButton = value;
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  /// Sets visibility of the bottom Filter Panel without notifying if [notify] is false.
+  void setShowFilterPanel(bool value, {bool notify = true}) {
+    if (_showFilterPanel == value) return;
+    _showFilterPanel = value;
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  /// Configuration options for the integrated Filter Builder.
+  FitGridPlusFilterBuilderOptions get filterBuilderOptions =>
+      _filterBuilderOptions;
+
+  /// Updates Filter Builder configuration options.
+  void setFilterBuilderOptions(
+    FitGridPlusFilterBuilderOptions options, {
+    bool notify = true,
+  }) {
+    _filterBuilderOptions = options;
+    _applyAllFilterPredicates();
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  /// Configuration options for the Filter Builder popup dialog.
+  FitGridPlusFilterBuilderPopupOptions get filterBuilderPopupOptions =>
+      _filterBuilderPopupOptions;
+
+  /// Updates Filter Builder popup dialog options.
+  void setFilterBuilderPopupOptions(
+    FitGridPlusFilterBuilderPopupOptions options, {
+    bool notify = true,
+  }) {
+    _filterBuilderPopupOptions = options;
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  /// Configuration options for the bottom Filter Panel.
+  FitGridPlusFilterPanelOptions get filterPanelOptions => _filterPanelOptions;
+
+  /// Updates bottom Filter Panel options.
+  void setFilterPanelOptions(
+    FitGridPlusFilterPanelOptions options, {
+    bool notify = true,
+  }) {
+    _filterPanelOptions = options;
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  /// Sets the callback invoked whenever [filterValue] changes.
+  void setOnFilterValueChanged(
+    void Function(List<dynamic>? filterExpression)? callback,
+  ) {
+    _onFilterValueChanged = callback;
+  }
+
+  /// Sets or clears the UI filter expression ([expression] may be a nested
+  /// expression array, a [FitGridPlusFilterNode], or null).
+  void setFilterValue(
+    dynamic expression, {
+    bool notify = true,
+    bool enableFilter = true,
+  }) {
+    final parsed = FitGridPlusFilterNode.fromExpression(
+      expression,
+      customOperations: _filterBuilderOptions.customOperations,
+    )?.normalize(customOperations: _filterBuilderOptions.customOperations);
+
+    _filterNode = parsed;
+    if (parsed != null && enableFilter) {
+      _filterEnabled = true;
+    }
+
+    if (_filterSyncEnabled) {
+      _syncFilterNodeToFilterRow();
+    }
+    _applyAllFilterPredicates();
+    _onFilterValueChanged?.call(filterValue);
+
+    if (isRemotePaged) {
+      reloadRemotePage(resetToFirstPage: true);
+    }
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  /// Opens the interactive Filter Builder popup dialog.
+  Future<List<dynamic>?> showFilterBuilderDialog(
+    BuildContext context, {
+    FitGridPlusFilterBuilderOptions? builderOptions,
+    FitGridPlusFilterBuilderPopupOptions? popupOptions,
+  }) {
+    return FitGridPlusFilterBuilderDialog.show(
+      context,
+      controller: this,
+      builderOptions: builderOptions,
+      popupOptions: popupOptions,
+    );
+  }
+
+  /// Formats the active Filter Builder expression for display in the Filter Panel.
+  String formatFilterDisplayText() {
+    final node = _filterNode;
+    if (node == null) return '';
+    final cols = originalColumns.isNotEmpty ? originalColumns : _columns;
+    final defaultText = node.formatDisplayText(
+      columns: cols,
+      customOperations: _filterBuilderOptions.customOperations,
+    );
+    if (_filterPanelOptions.customizeText != null) {
+      return _filterPanelOptions.customizeText!(defaultText, filterValue);
+    }
+    return defaultText;
+  }
+
+  /// Programmatic data-source pre-filter expression currently applied via [filter].
+  List<dynamic>? get dataSourceFilter => _dataSourceFilterNode?.toExpression();
+
+  /// Parsed AST of the programmatic data-source pre-filter.
+  FitGridPlusFilterNode? get dataSourceFilterNode => _dataSourceFilterNode;
+
+  /// Applies or clears a programmatic pre-filter expression directly at the
+  /// data-source layer (e.g. `controller.filter([['Cost', '>', 1000], 'and', ['Cost', '<=', 2000]])`).
+  ///
+  /// Unlike UI filters, this pre-filter is not cleared by the Filter Panel
+  /// `Clear` button or [clearAllFilters]; clear it explicitly by calling
+  /// `filter(null)` or `clearFilter('dataSource')` / `clearFilter()`.
+  void filter(dynamic filterExpr, {bool notify = true}) {
+    final parsed = FitGridPlusFilterNode.fromExpression(
+      filterExpr,
+      customOperations: _filterBuilderOptions.customOperations,
+    )?.normalize(customOperations: _filterBuilderOptions.customOperations);
+
+    _dataSourceFilterNode = parsed;
+    _applyAllFilterPredicates();
+
+    if (isRemotePaged) {
+      reloadRemotePage(resetToFirstPage: true);
+    }
+    if (notify) {
+      notifyListeners();
+    }
+  }
+
+  /// Returns the combined filter expression currently active on the grid,
+  /// merging enabled UI filters and programmatic [dataSourceFilter].
+  List<dynamic>? getCombinedFilter({
+    bool includeDataSourceFilter = true,
+    bool expandCustomOperations = true,
+  }) {
+    final cols = originalColumns.isNotEmpty ? originalColumns : _columns;
+    final clauses = <List<dynamic>>[];
+
+    if (_filterEnabled && _filterNode != null) {
+      final node = expandCustomOperations
+          ? (FitGridPlusFilterEvaluator.expandCustomOperations(
+                  _filterNode!,
+                  columns: cols,
+                  customOperations: _filterBuilderOptions.customOperations,
+                ) ??
+                _filterNode!)
+          : _filterNode!;
+      final expr = node.toExpression();
+      if (expr != null && expr.isNotEmpty) {
+        clauses.add(expr);
+      }
+    }
+
+    if (!_filterSyncEnabled && _activeFilters.isNotEmpty) {
+      for (final entry in _activeFilters.entries) {
+        final opName = (entry.value['operator'] as String?) ?? 'contains';
+        final val = entry.value['value'];
+        final val2 = entry.value['value2'];
+        final vals = entry.value['values'] as List?;
+        final desc = FitGridPlusFilterDescriptor(
+          field: entry.key,
+          operator: opName,
+          value: val,
+          value2: val2,
+          values: vals?.map((e) => e.toString()).toList() ?? const [],
+        );
+        clauses.add(desc.toDevExtremeFilter());
+      }
+    }
+
+    if (includeDataSourceFilter && _dataSourceFilterNode != null) {
+      final node = expandCustomOperations
+          ? (FitGridPlusFilterEvaluator.expandCustomOperations(
+                  _dataSourceFilterNode!,
+                  columns: cols,
+                  customOperations: _filterBuilderOptions.customOperations,
+                ) ??
+                _dataSourceFilterNode!)
+          : _dataSourceFilterNode!;
+      final expr = node.toExpression();
+      if (expr != null && expr.isNotEmpty) {
+        clauses.add(expr);
+      }
+    }
+
+    if (clauses.isEmpty) return null;
+    if (clauses.length == 1) return clauses.first;
+    final combined = <dynamic>[];
+    for (var i = 0; i < clauses.length; i++) {
+      if (i > 0) combined.add('and');
+      combined.add(clauses[i]);
+    }
+    return combined;
+  }
+
+  /// Clears all filters (when [filterName] is null or `'all'`), or selectively
+  /// clears `'row'`, `'builder'`, `'search'`, or `'dataSource'`.
+  void clearFilter([String? filterName]) {
+    final target = filterName?.trim().toLowerCase();
+    if (target == null || target.isEmpty || target == 'all') {
+      _activeFilters.clear();
+      _filterNode = null;
+      _dataSourceFilterNode = null;
+      _searchQuery = '';
+      _isApplyingFilters = true;
+      try {
+        _fitController?.filter.clear(includeDataSource: true);
+      } finally {
+        _isApplyingFilters = false;
+      }
+      _applyAllFilterPredicates();
+      _onFilterValueChanged?.call(null);
+      if (isRemotePaged) {
+        reloadRemotePage(resetToFirstPage: true);
+      }
+      notifyListeners();
+      return;
+    }
+
+    switch (target) {
+      case 'row':
+      case 'filterrow':
+        clearAllFilters();
+        break;
+      case 'builder':
+      case 'filtervalue':
+      case 'filterpanel':
+        setFilterValue(null);
+        break;
+      case 'search':
+        clearSearch();
+        break;
+      case 'datasource':
+        filter(null);
+        break;
+    }
+  }
+
+  void _applyAllFilterPredicates() {
+    if (_fitController == null) return;
+    final cols = originalColumns.isNotEmpty ? originalColumns : _columns;
+    final customOps = _filterBuilderOptions.customOperations;
+
+    _isApplyingFilters = true;
+    try {
+      // 1. Data-source programmatic pre-filter (always enforced)
+      final dsNode = _dataSourceFilterNode;
+      _fitController!.filter.dataSourcePredicate = dsNode == null
+          ? null
+          : (row) => FitGridPlusFilterEvaluator.matches(
+              row,
+              dsNode,
+              columns: cols,
+              customOperations: customOps,
+            );
+
+      // 2. UI Filter Builder & Filter Row predicates
+      final uiNode = _filterNode;
+      if (_filterSyncEnabled) {
+        if (uiNode != null && _filterEnabled) {
+          _fitController!.filter.columnFiltersEnabled = false;
+          _fitController!.filter.expressionPredicate = (row) =>
+              FitGridPlusFilterEvaluator.matches(
+                row,
+                uiNode,
+                columns: cols,
+                customOperations: customOps,
+              );
+        } else if (uiNode != null && !_filterEnabled) {
+          _fitController!.filter.columnFiltersEnabled = false;
+          _fitController!.filter.expressionPredicate = null;
+        } else {
+          _fitController!.filter.columnFiltersEnabled = true;
+          _fitController!.filter.expressionPredicate = null;
+        }
+      } else {
+        _fitController!.filter.columnFiltersEnabled = true;
+        _fitController!.filter.expressionPredicate =
+            (uiNode != null && _filterEnabled)
+            ? (row) => FitGridPlusFilterEvaluator.matches(
+                row,
+                uiNode,
+                columns: cols,
+                customOperations: customOps,
+              )
+            : null;
+      }
+    } finally {
+      _isApplyingFilters = false;
+    }
+  }
+
+  void _syncFilterNodeToFilterRow() {
+    final projected = _extractRepresentableRowFilters(_filterNode);
+    _activeFilters.clear();
+
+    if (_fitController != null) {
+      _isApplyingFilters = true;
+      try {
+        for (final existing
+            in _fitController!.filter.filters.keys.toList()) {
+          if (!projected.containsKey(existing)) {
+            _fitController!.filter.setFilter(existing, null);
+          }
+        }
+        for (final entry in projected.entries) {
+          _fitController!.filter.setFilter(entry.key, entry.value);
+        }
+      } finally {
+        _isApplyingFilters = false;
+      }
+    }
+
+    for (final entry in projected.entries) {
+      final f = entry.value;
+      _activeFilters[entry.key] = {
+        'operator': f.operator.name,
+        'value':
+            f.value ?? (f.values.isNotEmpty ? f.values.join(', ') : null),
+        if (f.value2 != null) 'value2': f.value2,
+        if (f.values.isNotEmpty) 'values': f.values.toList(),
+      };
+    }
+  }
+
+  Map<String, FitGridColumnFilter> _extractRepresentableRowFilters(
+    FitGridPlusFilterNode? node,
+  ) {
+    if (node == null) return const {};
+    final candidates = <FitGridPlusFilterCondition>[];
+    if (node is FitGridPlusFilterCondition) {
+      candidates.add(node);
+    } else if (node is FitGridPlusFilterGroup &&
+        node.groupOperation == FitGridPlusFilterGroupOperation.and) {
+      for (final child in node.children) {
+        if (child is FitGridPlusFilterCondition) {
+          candidates.add(child);
+        }
+      }
+    } else {
+      return const {};
+    }
+
+    // Count occurrences per field; only project fields that appear once in top-level AND
+    final fieldCounts = <String, int>{};
+    for (final cond in candidates) {
+      final actual = _resolveField(cond.field) ?? cond.field;
+      fieldCounts[actual] = (fieldCounts[actual] ?? 0) + 1;
+    }
+
+    final result = <String, FitGridColumnFilter>{};
+    for (final cond in candidates) {
+      final actual = _resolveField(cond.field) ?? cond.field;
+      if ((fieldCounts[actual] ?? 0) > 1) continue;
+      final col = _columns.where((c) => c.field == actual).firstOrNull;
+      if (col == null || !col.isFilterable) continue;
+      final coreOp = FitGridPlusFilterOperations.toCoreOperator(cond.operation);
+      if (coreOp == null) continue;
+
+      final converted = _toCoreColumnFilter(col, coreOp, cond);
+      if (converted != null) {
+        result[actual] = converted;
+      }
+    }
+    return result;
+  }
+
+  FitGridColumnFilter? _toCoreColumnFilter(
+    FitGridPlusColumn col,
+    FitGridFilterOperator coreOp,
+    FitGridPlusFilterCondition cond,
+  ) {
+    if (coreOp.isUnary) {
+      return FitGridColumnFilter(operator: coreOp);
+    }
+    if (coreOp == FitGridFilterOperator.inList) {
+      final vals = <String>{};
+      if (cond.value is Iterable) {
+        for (final item in cond.value as Iterable) {
+          if (item != null && item.toString().trim().isNotEmpty) {
+            vals.add(item.toString().trim());
+          }
+        }
+      } else if (cond.value != null) {
+        vals.add(cond.value.toString().trim());
+      }
+      if (vals.isEmpty) return null;
+      return FitGridColumnFilter(
+        operator: coreOp,
+        value: vals.join(', '),
+        values: vals,
+      );
+    }
+
+    dynamic convertTyped(dynamic raw) {
+      if (raw == null) return null;
+      if (col.type == FitGridPlusColumnType.number ||
+          col.type == FitGridPlusColumnType.currency) {
+        if (raw is num) return raw;
+        return num.tryParse(raw.toString().replaceAll(RegExp(r'[^0-9.-]'), ''));
+      }
+      if (col.type == FitGridPlusColumnType.date ||
+          col.type == FitGridPlusColumnType.datetime) {
+        if (raw is DateTime) return raw;
+        return DateTime.tryParse(raw.toString().trim());
+      }
+      return raw.toString();
+    }
+
+    final v1 = convertTyped(cond.value);
+    if (v1 == null) return null;
+    final v2 = coreOp == FitGridFilterOperator.between
+        ? convertTyped(cond.value2)
+        : null;
+    if (coreOp == FitGridFilterOperator.between && v2 == null) return null;
+
+    return FitGridColumnFilter(operator: coreOp, value: v1, value2: v2);
+  }
+
+  FitGridPlusFilterCondition _fromCoreColumnFilter(
+    String field,
+    FitGridColumnFilter filter,
+  ) {
+    final op = FitGridPlusFilterOperations.fromCoreOperator(filter.operator);
+    if (filter.operator == FitGridFilterOperator.inList) {
+      return FitGridPlusFilterCondition(
+        field: field,
+        operation: op,
+        value: filter.values.toList(),
+      );
+    }
+    return FitGridPlusFilterCondition(
+      field: field,
+      operation: op,
+      value: filter.value,
+      value2: filter.value2,
+    );
+  }
+
+  void _mergeFilterRowIntoFilterNode(
+    Map<String, FitGridColumnFilter> rowFilters,
+  ) {
+    final existing = _filterNode;
+    if (existing == null) {
+      if (rowFilters.isEmpty) {
+        _filterNode = null;
+        return;
+      }
+      final conds = [
+        for (final entry in rowFilters.entries)
+          _fromCoreColumnFilter(entry.key, entry.value),
+      ];
+      _filterNode = conds.length == 1
+          ? conds.first
+          : FitGridPlusFilterGroup(
+              groupOperation: FitGridPlusFilterGroupOperation.and,
+              children: conds,
+            );
+      return;
+    }
+
+    if (existing is FitGridPlusFilterCondition) {
+      final actual = _resolveField(existing.field) ?? existing.field;
+      final isRepresentable =
+          FitGridPlusFilterOperations.toCoreOperator(existing.operation) !=
+          null;
+      final kept = <FitGridPlusFilterNode>[];
+      if (rowFilters.containsKey(actual)) {
+        kept.add(_fromCoreColumnFilter(actual, rowFilters[actual]!));
+      } else if (!isRepresentable) {
+        kept.add(existing);
+      }
+      for (final entry in rowFilters.entries) {
+        if (entry.key != actual) {
+          kept.add(_fromCoreColumnFilter(entry.key, entry.value));
+        }
+      }
+      _filterNode = kept.isEmpty
+          ? null
+          : (kept.length == 1
+                ? kept.first
+                : FitGridPlusFilterGroup(
+                    groupOperation: FitGridPlusFilterGroupOperation.and,
+                    children: kept,
+                  ));
+      return;
+    }
+
+    if (existing is FitGridPlusFilterGroup &&
+        existing.groupOperation == FitGridPlusFilterGroupOperation.and) {
+      final fieldCounts = <String, int>{};
+      for (final child in existing.children) {
+        if (child is FitGridPlusFilterCondition) {
+          final actual = _resolveField(child.field) ?? child.field;
+          fieldCounts[actual] = (fieldCounts[actual] ?? 0) + 1;
+        }
+      }
+
+      final nextChildren = <FitGridPlusFilterNode>[];
+      final handledFields = <String>{};
+
+      for (final child in existing.children) {
+        if (child is FitGridPlusFilterCondition) {
+          final actual = _resolveField(child.field) ?? child.field;
+          final isMulti = (fieldCounts[actual] ?? 0) > 1;
+          final isRepresentable =
+              FitGridPlusFilterOperations.toCoreOperator(child.operation) !=
+              null;
+          if (isMulti || !isRepresentable) {
+            nextChildren.add(child);
+            continue;
+          }
+          if (rowFilters.containsKey(actual)) {
+            if (handledFields.add(actual)) {
+              nextChildren.add(
+                _fromCoreColumnFilter(actual, rowFilters[actual]!),
+              );
+            }
+          }
+          // If removed from rowFilters, omit it from nextChildren.
+        } else {
+          nextChildren.add(child);
+        }
+      }
+
+      for (final entry in rowFilters.entries) {
+        if (!handledFields.contains(entry.key)) {
+          nextChildren.add(_fromCoreColumnFilter(entry.key, entry.value));
+        }
+      }
+
+      _filterNode = nextChildren.isEmpty
+          ? null
+          : (nextChildren.length == 1
+                ? nextChildren.first
+                : FitGridPlusFilterGroup(
+                    groupOperation: FitGridPlusFilterGroupOperation.and,
+                    children: nextChildren,
+                  ));
+      return;
+    }
+
+    // Complex group (OR / Not And / Not Or): preserve it and AND with row filters
+    if (rowFilters.isEmpty) return;
+    final rowNodes = [
+      for (final entry in rowFilters.entries)
+        _fromCoreColumnFilter(entry.key, entry.value),
+    ];
+    _filterNode = FitGridPlusFilterGroup(
+      groupOperation: FitGridPlusFilterGroupOperation.and,
+      children: [existing, ...rowNodes],
+    );
+  }
+
+  Map<String, FitGridColumnFilter> _currentRowFiltersForSync() {
+    if (_fitController != null) {
+      return _fitController!.filter.filters;
+    }
+    return {
+      for (final e in _activeFilters.entries)
+        e.key: FitGridColumnFilter(
+          operator: _resolveFilterOperator(
+            (e.value['operator'] as String?) ?? 'contains',
+          ),
+          value: e.value['value'],
+          value2: e.value['value2'],
+          values:
+              (e.value['values'] as List?)?.map((v) => v.toString()).toSet() ??
+              const <String>{},
+        ),
+    };
   }
 
   /// Applies a column filter.
@@ -2140,6 +2872,12 @@ class FitGridPlusController extends ChangeNotifier {
     final actualField = _resolveField(field) ?? field;
     _activeFilters[actualField] = {'operator': operator, 'value': value};
     _applyActiveFilters();
+    if (_filterSyncEnabled) {
+      _mergeFilterRowIntoFilterNode(_currentRowFiltersForSync());
+      _filterEnabled = true;
+      _applyAllFilterPredicates();
+      _onFilterValueChanged?.call(filterValue);
+    }
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
     }
@@ -2160,6 +2898,14 @@ class FitGridPlusController extends ChangeNotifier {
       _activeFilters[actualField] = {'operator': op, 'value': val};
     }
     _applyActiveFilters();
+    if (_filterSyncEnabled) {
+      _mergeFilterRowIntoFilterNode(_currentRowFiltersForSync());
+      if (_activeFilters.isNotEmpty) {
+        _filterEnabled = true;
+      }
+      _applyAllFilterPredicates();
+      _onFilterValueChanged?.call(filterValue);
+    }
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
     }
@@ -2180,21 +2926,30 @@ class FitGridPlusController extends ChangeNotifier {
     } finally {
       _isApplyingFilters = false;
     }
+    if (_filterSyncEnabled) {
+      _mergeFilterRowIntoFilterNode(_currentRowFiltersForSync());
+      _applyAllFilterPredicates();
+      _onFilterValueChanged?.call(filterValue);
+    }
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
     }
     notifyListeners();
   }
 
-  /// Clears all column filters.
+  /// Clears all UI column filters and Filter Builder expression, preserving
+  /// any programmatic [dataSourceFilter].
   void clearAllFilters() {
     _activeFilters.clear();
+    _filterNode = null;
     _isApplyingFilters = true;
     try {
       _fitController?.filter.clearColumnFilters();
     } finally {
       _isApplyingFilters = false;
     }
+    _applyAllFilterPredicates();
+    _onFilterValueChanged?.call(null);
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
     }
@@ -2712,12 +3467,15 @@ class FitGridPlusController extends ChangeNotifier {
     clearGrouping();
     if (isRemotePaged) {
       _activeFilters.clear();
+      _filterNode = null;
       _isApplyingFilters = true;
       try {
         _fitController?.filter.clear();
       } finally {
         _isApplyingFilters = false;
       }
+      _applyAllFilterPredicates();
+      _onFilterValueChanged?.call(null);
       _searchQuery = '';
       _fitController?.clearSort();
       _activeSortColumn = null;
@@ -2765,6 +3523,10 @@ class FitGridPlusController extends ChangeNotifier {
       'groupColumns': List<String>.from(activeGrouping),
       'showColumnFilterRow': _showColumnFilterRow,
       'showGroupPanel': _showGroupPanel,
+      'showFilterPanel': _showFilterPanel,
+      'filterEnabled': _filterEnabled,
+      'filterSyncEnabled': _filterSyncEnabled,
+      if (_filterNode != null) 'filterValue': _filterNode!.toExpression(),
       'visibleColumns': visibleColumns,
       'hiddenColumns': hiddenColumns,
       'sorts':
@@ -2913,6 +3675,22 @@ class FitGridPlusController extends ChangeNotifier {
     }
     if (settings.containsKey('showGroupPanel')) {
       _showGroupPanel = settings['showGroupPanel'] == true;
+    }
+    if (settings.containsKey('showFilterPanel')) {
+      _showFilterPanel = settings['showFilterPanel'] == true;
+    }
+    if (settings.containsKey('filterSyncEnabled')) {
+      _filterSyncEnabled = settings['filterSyncEnabled'] != false;
+    }
+    if (settings.containsKey('filterValue')) {
+      setFilterValue(
+        settings['filterValue'],
+        notify: false,
+        enableFilter: settings['filterEnabled'] != false,
+      );
+    }
+    if (settings.containsKey('filterEnabled')) {
+      setFilterEnabled(settings['filterEnabled'] == true, notify: false);
     }
 
     if (settings['conditionalFormats'] is List) {

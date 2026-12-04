@@ -65,9 +65,7 @@ class _FitGridPlusCardViewState extends State<FitGridPlusCardView> {
   }
 
   Widget _buildEmptyState(BuildContext context, ColorScheme colorScheme) {
-    final hasActiveFilter =
-        widget.controller.activeFilters.isNotEmpty ||
-        widget.controller.searchQuery.isNotEmpty;
+    final hasActiveFilter = widget.controller.hasActiveFilter;
 
     return Center(
       child: Padding(

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import 'fitgrid_plus_column.dart';
+import 'fitgrid_plus_filter_builder_options.dart';
+import 'fitgrid_plus_filter_expression.dart';
 
 /// Sort descriptor for server-side / DevExtreme-style remote data operations.
 @immutable
@@ -213,6 +215,10 @@ class FitGridPlusLoadOptions {
   /// Active grouping column field names.
   final List<String> groupFields;
 
+  /// Optional combined nested filter expression array (including Filter Builder
+  /// groups and programmatic data-source pre-filters).
+  final List<dynamic>? filterExpression;
+
   /// Whether the remote endpoint should return the total count of matching records (`requireTotalCount` in DevExtreme).
   final bool requireTotalCount;
 
@@ -228,6 +234,7 @@ class FitGridPlusLoadOptions {
     this.filters = const {},
     this.searchQuery = '',
     this.groupFields = const [],
+    this.filterExpression,
     this.requireTotalCount = true,
     this.customParams = const {},
   }) : page = page ?? ((take > 0) ? (skip ~/ take) + 1 : 1),
@@ -246,8 +253,12 @@ class FitGridPlusLoadOptions {
     List<String>? searchableFields,
   }) {
     final clauses = <List<dynamic>>[];
-    for (final f in filters.values) {
-      clauses.add(f.toDevExtremeFilter());
+    if (filterExpression != null && filterExpression!.isNotEmpty) {
+      clauses.add(filterExpression!);
+    } else {
+      for (final f in filters.values) {
+        clauses.add(f.toDevExtremeFilter());
+      }
     }
     if (searchQuery.trim().isNotEmpty &&
         searchableFields != null &&
@@ -546,8 +557,23 @@ class AsyncPagedFitGridPlusDataSource extends FitGridPlusDataSource {
       });
     }
 
-    // 2. Column filters
-    if (options.filters.isNotEmpty) {
+    // 2. Column filters or nested filter expression
+    if (options.filterExpression != null &&
+        options.filterExpression!.isNotEmpty) {
+      final node = FitGridPlusFilterNode.fromExpression(
+        options.filterExpression,
+      );
+      if (node != null) {
+        final effectiveCols = columns ?? const <FitGridPlusColumn>[];
+        working = working.where(
+          (row) => FitGridPlusFilterEvaluator.matches(
+            row,
+            node,
+            columns: effectiveCols,
+          ),
+        );
+      }
+    } else if (options.filters.isNotEmpty) {
       working = working.where((row) {
         for (final filter in options.filters.values) {
           if (!_matchesFilter(row[filter.field], filter)) {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.5
+
+- **DevExtreme-Style Filter Builder, Bottom Filter Panel & Programmatic Filter API**:
+  - Added interactive modal **Filter Builder** (`FitGridPlusFilterBuilder`, `FitGridPlusFilterBuilderDialog`) supporting nested logical groups (`And`, `Or`, `Not And`, `Not Or`), type-aware operators, multi-value checklists (`anyof` / `noneof`), range bounds (`between`), date/datetime pickers, and extensible `customOperations` (`FitGridPlusCustomFilterOperation`).
+  - Added bottom **Filter Panel** (`FitGridPlusFilterPanel`) showing the active filter expression, an enable/disable checkbox (`filterEnabled`), click-to-edit dialog trigger, `Create Filter` prompt when empty, and `Clear` button.
+  - Added `showFilterPanel` (default `true`), `showFilterBuilderButton` (default `true`), `initialFilterValue`, `initialDataSourceFilter`, `filterSyncEnabled` (default `true`), `filterPanelOptions`, `filterBuilderOptions`, `filterBuilderPopupOptions`, and `onFilterValueChanged` on `FitGridPlus`.
+  - Added programmatic pre-filtering API on `FitGridPlusController`: `filter(filterExpr)` (persists across UI `Clear` / `clearAllFilters()` and clears only via `filter(null)` or `clearFilter('dataSource')`), `getCombinedFilter()`, `clearFilter([filterName])`, `setFilterValue(expr)`, and `showFilterBuilderDialog(context)`.
+  - Added `filterExpression` serialization and in-memory server evaluation support on `FitGridPlusLoadOptions` and `AsyncPagedFitGridPlusDataSource`.
+  - Persisted `filterValue`, `filterEnabled`, and `showFilterPanel` in `exportSettings()` / `restoreSettings()`.
+  - Added Feature 9 showcase example (`FilterBuilderExamplePage`).
+
 ## 0.1.4
 
 - **Mobile Full-Screen Dialogs & Responsive Layouts**:
