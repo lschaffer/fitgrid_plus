@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.6
+
+- **DevExtreme-Style Events API (`FitGridPlusEvents`)**:
+  - Added typed event payloads and the unified `FitGridPlusEvents` bundle (`lib/src/enterprise/models/fitgrid_plus_events.dart`) with `FitGridPlus(events: ...)` and top-level convenience shorthands (`onRowClick`, `onCellClick`, `onSelectionChanged`, `onFilterChanged`), plus `controller.setEvents(...)`:
+    - **Interaction, Focus, Selection & Context Menu**: `onCellClick`, `onCellDoubleClick`, `onCellLongPress`, `onRowClick`, `onRowDoubleClick`, `onRowLongPress`, `onHeaderClick`, `onSelectionChanged` (with added/removed diff), cancelable `onFocusedCellChanging` / `onFocusedRowChanging`, `onFocusedCellChanged` / `onFocusedRowChanged`, and cancelable/mutable `onContextMenuPreparing`.
+    - **Columns, Layout, Query, Paging & Expansion**: `onColumnResized`, `onColumnMoved`, `onColumnVisibilityChanged`, `onSortingChanged`, `onGroupingChanged`, `onPageChanged`, cancelable `onRowExpanding` / `onRowCollapsing`, `onRowExpanded` / `onRowCollapsed`, and `onRowReordered`.
+    - **Filtering & Search**: cancelable `onFilterChanging`, rich `onFilterChanged` (reporting `source`, `filterValue`, `combinedFilter`, `columnFilters`, `filterEnabled`, `visibleRowCount`), `onFilterEnabledChanged`, and `onSearchChanged`.
+    - **Unified Editing & Validation Lifecycle (Cell, Row & Form Modes)**: `onInitNewRow`, cancelable `onEditingStart`, `onEditorPreparing`, `onEditorPrepared`, async/cross-field `onRowValidating`, async cancelable `onSaving`, `onRowInserting` / `onRowInserted`, `onRowUpdating` / `onRowUpdated`, `onRowRemoving` / `onRowRemoved`, `onSaved`, async cancelable `onEditCanceling` / `onEditCanceled`, while preserving 100% backward compatibility with `beforeSave`, `commit`, `afterSave`, `beforeDelete`, `afterDelete`, and `onRowDoubleTap`.
+    - **Data, Export & Content Lifecycle**: `onDataErrorOccurred`, cancelable `onExporting` / `onExported`, and `onContentReady`.
+- **Enhanced Custom Column Editors**:
+  - Added `FitGridPlusEditorContext` and `FitGridPlusColumn.customEditorBuilder` across Cell, Row, and Form editing modes with live draft row access, sibling field updates (`setFieldValue`), validation `errorText`, `readOnly` / `disabled`, dynamic per-row `editorOptions` via `onEditorPreparing`, and raw typed value preservation in Cell Mode (`commitCellEdit`).
+- **Interactive Showcase Example**:
+  - Added Feature 10 (`EventsAndCustomEditorsExamplePage`) with Cell/Row/Form mode switching, live cancelable-event toggles, custom Star Rating & Discount Slider column editors, cascading Sub-Category dropdown via `onEditorPreparing`, and a live Event Log panel.
+- **Bug Fixes**:
+  - Fixed Pivot Grid **Grand Totals** toggle so disabling Grand Totals hides both Grand Total columns and the bottom `Total:` footer row (`showRowTotals` / `rowTotals` + `showFooter` gating + keyed layout stability when toggling Pivot Mode).
+  - Fixed `FitGridPager` `DropdownButton` assertion when custom `pageSize` values (not in the default `[10, 25, 50, 100]` list) are configured.
+
 ## 0.1.5
 
 - **DevExtreme-Style Filter Builder, Bottom Filter Panel & Programmatic Filter API**:

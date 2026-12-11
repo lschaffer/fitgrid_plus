@@ -398,6 +398,7 @@ class FitGridPlusPivotEngine {
       columns: colDimension,
       values: valueDimensions,
       columnTotals: config.showColumnTotals,
+      rowTotals: config.showRowTotals,
     );
 
     // 5. Convert pivotResult to Map<String, dynamic> rows
@@ -481,7 +482,9 @@ class FitGridPlusPivotEngine {
           title: displayTitle,
           width: 140,
           type: FitGridPlusColumnType.number,
-          aggregateType: FitGridPlusAggregateType.sum,
+          aggregateType: config.showRowTotals
+              ? FitGridPlusAggregateType.sum
+              : FitGridPlusAggregateType.none,
           cellBuilder: (context, row, rowIndex) {
             final val = row[col.id];
             final isEmpty = val == null || val.toString().isEmpty;

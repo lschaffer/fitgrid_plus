@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -194,6 +195,147 @@ void main() {
       controller.clearPivot();
       expect(controller.isPivotActive, isFalse);
       expect(controller.rows.length, 4); // Restored original 4 rows
+    });
+
+    test('fitGridPivot hides column totals and footer aggregates when disabled', () {
+      final result = fitGridPivot<Map<String, dynamic>>(
+        testRows,
+        rows: [
+          FitGridPivotDimension(
+            id: 'category',
+            label: 'Category',
+            keyOf: (r) => r['category'],
+          ),
+        ],
+        columns: FitGridPivotDimension(
+          id: 'name',
+          label: 'Product',
+          keyOf: (r) => r['name'],
+        ),
+        values: [
+          FitGridPivotValue(
+            id: 'price',
+            label: 'Price',
+            valueOf: (r) => r['price'] as num?,
+          ),
+        ],
+        columnTotals: false,
+        rowTotals: false,
+      );
+
+      expect(result.columns.any((c) => c.id.startsWith('total/')), isFalse);
+      expect(
+        result.columns.every((c) => c.aggregate == null && c.footerLabel == null),
+        isTrue,
+      );
+    });
+
+    test('FitGridPlusPivotEngine omits Grand Total group and column aggregates when totals are disabled', () {
+      const config = FitGridPlusPivotConfig(
+        rowFieldIds: ['category'],
+        columnFieldIds: ['name'],
+        values: [
+          FitGridPlusPivotValueField(
+            columnId: 'price',
+            label: 'Total Price',
+            aggregation: FitGridPlusPivotAggregation.sum,
+          ),
+        ],
+        showColumnTotals: false,
+        showRowTotals: false,
+      );
+
+      final result = FitGridPlusPivotEngine.execute(
+        rows: testRows,
+        columns: testColumns,
+        config: config,
+      );
+
+      expect(result.columnGroups.any((g) => g.id == 'Grand Total'), isFalse);
+      expect(
+        result.columns.every(
+          (c) => c.aggregateType == FitGridPlusAggregateType.none,
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets('Pivot Chooser Grand Totals checkbox toggles footer and Grand Total columns', (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final ds = LocalFitGridPlusDataSource(
+        columns: testColumns,
+        initialData: testRows,
+      );
+      final widgetController = FitGridPlusController();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: FitGridPlus(
+              dataSource: ds,
+              controller: widgetController,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Apply pivot with totals enabled first
+      widgetController.setPivot(
+        const FitGridPlusPivotConfig(
+          rowFieldIds: ['category'],
+          columnFieldIds: ['name'],
+          values: [
+            FitGridPlusPivotValueField(
+              columnId: 'price',
+              label: 'Total Price',
+              aggregation: FitGridPlusPivotAggregation.sum,
+            ),
+          ],
+          showColumnTotals: true,
+          showRowTotals: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(FitGridFooter<Map<String, dynamic>>), findsOneWidget);
+      expect(
+        widgetController.pivotColumnGroups.any((g) => g.id == 'Grand Total'),
+        isTrue,
+      );
+
+      // Open Pivot Field Chooser from toolbar
+      await tester.tap(find.byTooltip('Configure Pivot Table'));
+      await tester.pumpAndSettle();
+
+      // Uncheck Grand Totals and Apply Pivot
+      final grandTotalsRow = find.ancestor(
+        of: find.text('Grand Totals'),
+        matching: find.byType(Row),
+      );
+      final grandTotalsCheckbox = find.descendant(
+        of: grandTotalsRow,
+        matching: find.byType(Checkbox),
+      );
+      await tester.tap(grandTotalsCheckbox.first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Apply Pivot'));
+      await tester.pumpAndSettle();
+
+      expect(widgetController.pivotConfig?.showColumnTotals, isFalse);
+      expect(widgetController.pivotConfig?.showRowTotals, isFalse);
+      expect(find.byType(FitGridFooter<Map<String, dynamic>>), findsNothing);
+      expect(
+        widgetController.pivotColumnGroups.any((g) => g.id == 'Grand Total'),
+        isFalse,
+      );
+
+      widgetController.dispose();
+      ds.dispose();
     });
 
     test('Deterministic Data Auditor detects issues and cleans data', () {

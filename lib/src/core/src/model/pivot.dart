@@ -166,6 +166,7 @@ FitGridPivotResult fitGridPivot<T>(
   FitGridPivotDimension<T>? columns,
   required List<FitGridPivotValue<T>> values,
   bool columnTotals = true,
+  bool rowTotals = true,
 }) {
   assert(values.isNotEmpty, 'A pivot needs at least one value.');
 
@@ -260,7 +261,7 @@ FitGridPivotResult fitGridPivot<T>(
       if (y == null) return 1;
       return x.compareTo(y);
     },
-    aggregate: (_) => value.text(totals[id]),
+    aggregate: rowTotals ? (_) => value.text(totals[id]) : null,
   );
 
   final generated = <FitGridColumn<FitGridPivotRow>>[
@@ -272,8 +273,8 @@ FitGridPivotResult fitGridPivot<T>(
         sortable: true,
         comparator: (a, b) => rows[i].compare(a.keys[i], b.keys[i]),
         freeze: i == 0 ? FitGridFreeze.start : FitGridFreeze.none,
-        footerLabel: i == 0 ? 'Total' : null,
-        aggregate: i == 0 ? (_) => '' : null,
+        footerLabel: (rowTotals && i == 0) ? 'Total' : null,
+        aggregate: (rowTotals && i == 0) ? (_) => '' : null,
         width: const FitGridColumnWidth.auto(),
       ),
     if (columns == null)

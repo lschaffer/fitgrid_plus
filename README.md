@@ -51,6 +51,9 @@ A high-performance, enterprise-grade virtualized canvas **DataGrid** for Flutter
   - Visual nested condition tree (`And`, `Or`, `Not And`, `Not Or`) with type-aware editors, multi-value checklists, date pickers, and custom operations.
   - Bottom Filter Panel displaying active expressions with enable/disable checkbox, click-to-edit launcher, and `Clear` button.
   - Programmatic `controller.filter(filterExpr)` pre-filter API that stays isolated from UI clear actions alongside `getCombinedFilter()` and `clearFilter()`.
+- **⚡ Events API, Cross-Field Validation & Custom Column Editors**:
+  - Unified `FitGridPlusEvents` callbacks for clicks, selection, focus, sorting, grouping, filtering, paging, export, and full cancelable editing/validation lifecycles across Cell, Row, and Form modes.
+  - `FitGridPlusColumn.customEditorBuilder` with `FitGridPlusEditorContext` and `onEditorPreparing` for dynamic cascading options and typed cell commits.
 - **💾 Layout & State Persistence**:
   - Automatically saves and restores column order, column widths, visibility, grouping, filters, and sort orders via `SharedPreferences`.
 
@@ -304,6 +307,42 @@ _controller.filter([
 
 // Clear programmatically when needed
 _controller.clearFilter('dataSource');
+```
+
+---
+
+## ⚡ Events API, Validation & Custom Column Editors
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/lschaffer/fitgrid_plus/main/example_custom_editor_vld_events.png" alt="FitGrid Plus Events API, Validation and Custom Column Editors" width="100%" />
+</p>
+
+Subscribe to grid interaction, query, validation, and save lifecycle events via `FitGridPlusEvents` and build rich column editors across Cell, Row, and Form modes:
+
+```dart
+FitGridPlus(
+  controller: _controller,
+  dataSource: _dataSource,
+  events: FitGridPlusEvents(
+    onCellClick: (e) => debugPrint('Cell ${e.field}=${e.value}'),
+    onEditingStart: (e) {
+      if (e.row['status'] == 'Completed') e.cancel = true;
+    },
+    onEditorPreparing: (e) {
+      if (e.field == 'subCategory') {
+        e.editorOptions = {'items': subCategoriesFor(e.row['category'])};
+      }
+    },
+    onRowValidating: (e) {
+      final discount = (e.newData['discount'] as num?) ?? 0;
+      if (discount > 30) {
+        e.isValid = false;
+        e.brokenRules['discount'] = 'Discount cannot exceed 30%';
+      }
+    },
+    onRowUpdated: (e) => debugPrint('Updated row #${e.rowIndex}'),
+  ),
+);
 ```
 
 ---

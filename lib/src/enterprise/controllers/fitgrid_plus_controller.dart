@@ -20,6 +20,7 @@ import '../models/fitgrid_plus_data_auditor.dart';
 import '../models/fitgrid_plus_data_source.dart';
 import '../models/fitgrid_plus_dynamic_datasource.dart';
 import '../models/fitgrid_plus_editing_options.dart';
+import '../models/fitgrid_plus_events.dart';
 import '../models/fitgrid_plus_filter_builder_options.dart';
 import '../models/fitgrid_plus_filter_expression.dart';
 import '../models/fitgrid_plus_master_detail.dart';
@@ -72,6 +73,54 @@ class FitGridPlusController extends ChangeNotifier {
   FitGridPlusFilterPanelOptions _filterPanelOptions =
       const FitGridPlusFilterPanelOptions();
   void Function(List<dynamic>? filterExpression)? _onFilterValueChanged;
+  FitGridPlusEvents _events = const FitGridPlusEvents();
+  bool _lastSaveWasCanceled = false;
+  List<FitGridSortKey> _lastEmittedSortKeys = const [];
+  int _lastEmittedPageIndex = 0;
+  int _lastEmittedPageSize = 25;
+
+  /// Active event callbacks configured on this grid.
+  FitGridPlusEvents get events => _events;
+
+  /// Updates the active event callbacks configured on this grid.
+  void setEvents(FitGridPlusEvents events) {
+    _events = events;
+  }
+
+  /// Whether the most recent save attempt was aborted by a cancelable event
+  /// ([FitGridPlusEvents.onSaving], [onRowInserting], or [onRowUpdating]).
+  bool get lastSaveWasCanceled => _lastSaveWasCanceled;
+
+  /// Looks up a column definition by its field id.
+  FitGridPlusColumn? columnByField(String? field) {
+    if (field == null) return null;
+    for (final c in _columns) {
+      if (c.field == field) return c;
+    }
+    for (final c in originalColumns) {
+      if (c.field == field) return c;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> _computeChanges(
+    Map<String, dynamic> oldData,
+    Map<String, dynamic> newData, {
+    required bool isNewRow,
+  }) {
+    final changes = <String, dynamic>{};
+    for (final entry in newData.entries) {
+      if (isNewRow) {
+        if (entry.value != null) {
+          changes[entry.key] = entry.value;
+        }
+      } else if (entry.value != oldData[entry.key]) {
+        changes[entry.key] = entry.value;
+      }
+    }
+    return changes;
+  }
+
   FitGridPlusViewMode _viewMode = FitGridPlusViewMode.grid;
 
   /// Current layout mode: [FitGridPlusViewMode.grid] (DataGrid) or [FitGridPlusViewMode.card] (card feed).
@@ -330,7 +379,61 @@ class FitGridPlusController extends ChangeNotifier {
       effectiveCol = col.copyWith(visual: visual, cellStyle: cellStyle);
     }
 
-    return effectiveCol.toFitGridColumn();
+    final enableCellLifecycle = !isReadonly &&
+        !isPivotActive &&
+        _editingOptions.enabled &&
+        _editingOptions.mode == FitGridPlusEditMode.cell &&
+        effectiveCol.isEditable;
+
+    if (!enableCellLifecycle) {
+      return effectiveCol.toFitGridColumn();
+    }
+
+    return effectiveCol.toFitGridColumn(
+      onPrepareCellEditor: (row, rowIndex, column, value, setValue) {
+        final prep = FitGridPlusEditorPreparingEvent(
+          row: row,
+          rowIndex: rowIndex,
+          column: column,
+          field: column.field,
+          value: value,
+          isNewRow: false,
+          mode: FitGridPlusEditMode.cell,
+          editorOptions: column.editorOptions != null
+              ? Map<String, dynamic>.from(column.editorOptions!)
+              : null,
+          setValue: setValue,
+        );
+        _events.onEditorPreparing?.call(prep);
+        return prep;
+      },
+      onCellEditorPrepared: (row, rowIndex, column) {
+        _events.onEditorPrepared?.call(
+          FitGridPlusEditorPreparedEvent(
+            row: row,
+            rowIndex: rowIndex,
+            column: column,
+            field: column.field,
+            mode: FitGridPlusEditMode.cell,
+          ),
+        );
+      },
+      onCellCommit: (row, rowIndex, column, typedValue) {
+        commitCellEdit(
+          row: row,
+          rowIndex: rowIndex,
+          column: column,
+          newValue: typedValue,
+        );
+      },
+      onSetSiblingField: (row, rowIndex, field, value) {
+        row[field] = value;
+        columnByField(field)?.onChanged?.call(value, row);
+        _editingOptions.commit?.call(field, value);
+        notifyListeners();
+      },
+      getCellError: () => _fitController?.editing.error,
+    );
   }
 
   void _syncEffectiveColumns() {
@@ -351,15 +454,18 @@ class FitGridPlusController extends ChangeNotifier {
     _discardPendingRow();
     _editingRowIndex = null;
     _isAddingRow = true;
+    _lastSaveWasCanceled = false;
     _validationErrors.clear();
-    _draftRow = <String, dynamic>{};
+    final initData = <String, dynamic>{};
     for (final col in _columns) {
       if (initialValues != null && initialValues.containsKey(col.field)) {
-        _draftRow![col.field] = initialValues[col.field];
+        initData[col.field] = initialValues[col.field];
       } else {
-        _draftRow![col.field] = null;
+        initData[col.field] = null;
       }
     }
+    _events.onInitNewRow?.call(FitGridPlusInitNewRowEvent(data: initData));
+    _draftRow = Map<String, dynamic>.from(initData);
 
     // Row mode: show an empty record inline at the configured position.
     if (_editingOptions.mode == FitGridPlusEditMode.row &&
@@ -384,24 +490,46 @@ class FitGridPlusController extends ChangeNotifier {
       FitGridPlusEditEvent(
         action: 'startAdd',
         message: 'Started adding a new record',
-        data: initialValues,
+        data: Map<String, dynamic>.from(_draftRow!),
       ),
     );
     notifyListeners();
   }
 
   /// Starts editing an existing row at [rowIndex] in row or form mode.
-  void startEditingRow(int rowIndex) => startEdit(rowIndex);
+  bool startEditingRow(int rowIndex) => startEdit(rowIndex);
 
-  void startEdit(int rowIndex) {
-    if (isReadonly) return;
-    if (_fitController == null) return;
+  bool startEdit(int rowIndex) {
+    if (isReadonly) return false;
+    if (_fitController == null) return false;
+    final currentRows = _fitController!.data.view;
+    final pendingIdx = _pendingNewRow == null
+        ? -1
+        : currentRows.indexOf(_pendingNewRow!);
+    final adjustedPreviewIdx =
+        (pendingIdx >= 0 && pendingIdx < rowIndex) ? rowIndex - 1 : rowIndex;
+    if (adjustedPreviewIdx >= 0 && adjustedPreviewIdx < currentRows.length) {
+      final previewRow = currentRows[adjustedPreviewIdx];
+      if (!identical(previewRow, _pendingNewRow)) {
+        final startEvent = FitGridPlusEditingStartEvent(
+          row: Map<String, dynamic>.from(previewRow),
+          rowIndex: adjustedPreviewIdx,
+          mode: _editingOptions.mode,
+        );
+        _events.onEditingStart?.call(startEvent);
+        if (startEvent.cancel) {
+          return false;
+        }
+      }
+    }
+
     final removedAt = _discardPendingRow();
     if (removedAt >= 0 && removedAt < rowIndex) rowIndex--;
     final rows = _fitController!.data.view;
-    if (rowIndex < 0 || rowIndex >= rows.length) return;
+    if (rowIndex < 0 || rowIndex >= rows.length) return false;
     _editingRowIndex = rowIndex;
     _isAddingRow = false;
+    _lastSaveWasCanceled = false;
     _validationErrors.clear();
     final row = rows[rowIndex];
     _draftRow = Map<String, dynamic>.from(row);
@@ -415,6 +543,7 @@ class FitGridPlusController extends ChangeNotifier {
       ),
     );
     notifyListeners();
+    return true;
   }
 
   /// Opens modal popup [FitGridPlusFormDialog] to add or edit a row.
@@ -428,10 +557,12 @@ class FitGridPlusController extends ChangeNotifier {
       return Future.value(false);
     }
     if (rowIndex != null) {
-      startEdit(rowIndex);
+      final started = startEdit(rowIndex);
+      if (!started) return Future.value(false);
     } else {
       startAdd(initialValues);
     }
+    if (!context.mounted) return Future.value(false);
     return FitGridPlusFormDialog.show(context, controller: this, title: title);
   }
 
@@ -464,14 +595,89 @@ class FitGridPlusController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Cancels active editing or adding session and discards draft changes.
-  void cancelEdit() {
+  /// Cancels active editing or adding session, firing [FitGridPlusEvents.onEditCanceling]
+  /// asynchronously first. Returns `true` when canceled or `false` if blocked.
+  Future<bool> cancelEditAsync() async {
+    if (!isEditingRow && _draftRow == null) return true;
     final prevIdx = _editingRowIndex;
     final wasAdding = _isAddingRow;
+    final draft = _draftRow != null
+        ? Map<String, dynamic>.from(_draftRow!)
+        : null;
+    Map<String, dynamic> changes = const {};
+    if (draft != null) {
+      final oldData = wasAdding || _fitController == null || prevIdx == null
+          ? <String, dynamic>{}
+          : (prevIdx >= 0 && prevIdx < _fitController!.data.view.length
+                ? _fitController!.data.view[prevIdx]
+                : <String, dynamic>{});
+      changes = _computeChanges(oldData, draft, isNewRow: wasAdding);
+    }
+
+    if (_events.onEditCanceling != null) {
+      final cancelEvent = FitGridPlusEditCancelingEvent(
+        rowIndex: prevIdx,
+        isNewRow: wasAdding,
+        draftData: draft,
+        changes: changes,
+      );
+      await _events.onEditCanceling!(cancelEvent);
+      if (cancelEvent.cancel) {
+        return false;
+      }
+    }
+
+    _finishCancelEdit(prevIdx, wasAdding);
+    return true;
+  }
+
+  /// Cancels active editing or adding session and discards draft changes.
+  void cancelEdit() {
+    if (!isEditingRow && _draftRow == null) return;
+    final prevIdx = _editingRowIndex;
+    final wasAdding = _isAddingRow;
+    final draft = _draftRow != null
+        ? Map<String, dynamic>.from(_draftRow!)
+        : null;
+    if (_events.onEditCanceling != null) {
+      final oldData =
+          wasAdding ||
+              _fitController == null ||
+              prevIdx == null ||
+              prevIdx < 0 ||
+              prevIdx >= _fitController!.data.view.length
+          ? <String, dynamic>{}
+          : _fitController!.data.view[prevIdx];
+      final cancelEvent = FitGridPlusEditCancelingEvent(
+        rowIndex: prevIdx,
+        isNewRow: wasAdding,
+        draftData: draft,
+        changes: draft != null
+            ? _computeChanges(oldData, draft, isNewRow: wasAdding)
+            : const {},
+      );
+      final res = _events.onEditCanceling!(cancelEvent);
+      if (res is Future) {
+        res.then((_) {
+          if (!_disposed && !cancelEvent.cancel) {
+            _finishCancelEdit(prevIdx, wasAdding);
+          }
+        });
+        return;
+      }
+      if (cancelEvent.cancel) {
+        return;
+      }
+    }
+    _finishCancelEdit(prevIdx, wasAdding);
+  }
+
+  void _finishCancelEdit(int? prevIdx, bool wasAdding) {
     _discardPendingRow();
     _editingRowIndex = null;
     _isAddingRow = false;
     _draftRow = null;
+    _lastSaveWasCanceled = false;
     _validationErrors.clear();
     logEditEvent(
       FitGridPlusEditEvent(
@@ -482,11 +688,18 @@ class FitGridPlusController extends ChangeNotifier {
             : 'Cancelled editing row #${prevIdx ?? "unknown"}',
       ),
     );
+    _events.onEditCanceled?.call(
+      FitGridPlusEditCanceledEvent(
+        rowIndex: prevIdx,
+        isNewRow: wasAdding,
+      ),
+    );
     notifyListeners();
   }
 
   /// Validates and saves active edit or added row.
   Future<String?> saveEdit() async {
+    _lastSaveWasCanceled = false;
     if (_activeDynamicDatasource?.isReadonly == true) {
       return 'Table is read-only';
     }
@@ -504,141 +717,497 @@ class FitGridPlusController extends ChangeNotifier {
         }
       }
     }
-    if (_validationErrors.isNotEmpty) {
-      final err = _validationErrors.values.first;
-      logEditEvent(
-        FitGridPlusEditEvent(
-          action: 'error',
-          rowIndex: _editingRowIndex,
-          message: 'Validation failed: $err',
-        ),
-      );
-      notifyListeners();
-      return err;
-    }
 
     final originalRow = _isAddingRow
         ? <String, dynamic>{}
         : Map<String, dynamic>.from(
             _fitController!.data.view[_editingRowIndex!],
           );
+    final workingDraft = Map<String, dynamic>.from(_draftRow!);
+    final changes = _computeChanges(
+      originalRow,
+      workingDraft,
+      isNewRow: _isAddingRow,
+    );
 
-    // 2. beforeSave lifecycle hook
-    if (_editingOptions.beforeSave != null) {
-      final err = await _editingOptions.beforeSave!(originalRow, _draftRow!);
-      if (err != null) {
+    final op = _isAddingRow
+        ? FitGridPlusDataOperation.insert
+        : FitGridPlusDataOperation.update;
+
+    try {
+      // 2. Cross-field & async row validation hook
+      if (_events.onRowValidating != null) {
+        final broken = Map<String, String>.from(_validationErrors);
+        final valEvent = FitGridPlusRowValidatingEvent(
+          rowIndex: _editingRowIndex,
+          isNewRow: _isAddingRow,
+          oldData: originalRow,
+          newData: workingDraft,
+          changes: changes,
+          brokenRules: broken,
+          isValid: broken.isEmpty,
+        );
+        await _events.onRowValidating!(valEvent);
+        _validationErrors
+          ..clear()
+          ..addAll(valEvent.brokenRules);
+        if (!valEvent.isValid || _validationErrors.isNotEmpty) {
+          final err = valEvent.errorText ??
+              (_validationErrors.isNotEmpty
+                  ? _validationErrors.values.first
+                  : 'Row validation failed');
+          logEditEvent(
+            FitGridPlusEditEvent(
+              action: 'error',
+              rowIndex: _editingRowIndex,
+              message: 'Validation failed: $err',
+            ),
+          );
+          notifyListeners();
+          return err;
+        }
+      } else if (_validationErrors.isNotEmpty) {
+        final err = _validationErrors.values.first;
         logEditEvent(
           FitGridPlusEditEvent(
             action: 'error',
             rowIndex: _editingRowIndex,
-            message: 'beforeSave rejected: $err',
+            message: 'Validation failed: $err',
           ),
         );
         notifyListeners();
         return err;
       }
-    }
 
-    // 3. Commit modified fields via options.commit
-    if (_editingOptions.commit != null) {
-      for (final entry in _draftRow!.entries) {
-        if (_isAddingRow || entry.value != originalRow[entry.key]) {
-          _editingOptions.commit!(entry.key, entry.value);
+      // 3. beforeSave legacy hook
+      if (_editingOptions.beforeSave != null) {
+        final err = await _editingOptions.beforeSave!(originalRow, workingDraft);
+        if (err != null) {
+          logEditEvent(
+            FitGridPlusEditEvent(
+              action: 'error',
+              rowIndex: _editingRowIndex,
+              message: 'beforeSave rejected: $err',
+            ),
+          );
+          notifyListeners();
+          return err;
         }
       }
-    }
 
-    final isAdding = _isAddingRow;
-    final targetIndex = _editingRowIndex;
+      final changeType = _isAddingRow
+          ? FitGridPlusEditChangeType.insert
+          : FitGridPlusEditChangeType.update;
 
-    // 4. Update data in FitGridController and DataSource
-    final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
-    if (_isAddingRow) {
-      var newRow = Map<String, dynamic>.from(_draftRow!);
-      if (_dataSource is AsyncPagedFitGridPlusDataSource &&
-          (_dataSource as AsyncPagedFitGridPlusDataSource).insert != null) {
-        final remoteInserted =
-            await (_dataSource as AsyncPagedFitGridPlusDataSource).insert!(
-              newRow,
-            );
-        if (remoteInserted != null) {
-          newRow = Map<String, dynamic>.from(remoteInserted);
+      // 4. Unified onSaving hook
+      if (_events.onSaving != null) {
+        final savingEvent = FitGridPlusSavingEvent(
+          changeType: changeType,
+          rowIndex: _editingRowIndex,
+          oldData: _isAddingRow ? null : originalRow,
+          newData: workingDraft,
+          changes: changes,
+        );
+        await _events.onSaving!(savingEvent);
+        if (savingEvent.cancel) {
+          _lastSaveWasCanceled = true;
+          notifyListeners();
+          return null;
         }
       }
-      final pendingIdx = _pendingNewRow == null
-          ? -1
-          : allRows.indexOf(_pendingNewRow!);
-      if (pendingIdx >= 0) {
-        allRows[pendingIdx] = newRow;
-      } else if (_editingOptions.insertRowPosition ==
-          FitGridPlusInsertRowPosition.bottom) {
-        allRows.add(newRow);
+
+      // 5. Specific inserting/updating cancelable hook
+      if (_isAddingRow) {
+        if (_events.onRowInserting != null) {
+          final insEvent = FitGridPlusRowInsertingEvent(data: workingDraft);
+          await _events.onRowInserting!(insEvent);
+          if (insEvent.cancel) {
+            _lastSaveWasCanceled = true;
+            notifyListeners();
+            return null;
+          }
+        }
       } else {
-        allRows.insert(0, newRow);
+        if (_events.onRowUpdating != null) {
+          final updEvent = FitGridPlusRowUpdatingEvent(
+            rowIndex: _editingRowIndex!,
+            oldData: originalRow,
+            newData: workingDraft,
+            changes: changes,
+          );
+          await _events.onRowUpdating!(updEvent);
+          if (updEvent.cancel) {
+            _lastSaveWasCanceled = true;
+            notifyListeners();
+            return null;
+          }
+        }
       }
-      _pendingNewRow = null;
-    } else {
-      final targetRow = _fitController!.data.view[_editingRowIndex!];
-      var updatedRow = Map<String, dynamic>.from(_draftRow!);
+
+      // 6. Commit modified fields via options.commit
+      if (_editingOptions.commit != null) {
+        for (final entry in workingDraft.entries) {
+          if (_isAddingRow || entry.value != originalRow[entry.key]) {
+            _editingOptions.commit!(entry.key, entry.value);
+          }
+        }
+      }
+
+      final isAdding = _isAddingRow;
+      final targetIndex = _editingRowIndex;
+
+      // 7. Update data in FitGridController and DataSource
+      final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
+      late Map<String, dynamic> committedRow;
+      if (isAdding) {
+        var newRow = Map<String, dynamic>.from(workingDraft);
+        if (_dataSource is AsyncPagedFitGridPlusDataSource &&
+            (_dataSource as AsyncPagedFitGridPlusDataSource).insert != null) {
+          final remoteInserted =
+              await (_dataSource as AsyncPagedFitGridPlusDataSource).insert!(
+                newRow,
+              );
+          if (remoteInserted != null) {
+            newRow = Map<String, dynamic>.from(remoteInserted);
+          }
+        }
+        final pendingIdx = _pendingNewRow == null
+            ? -1
+            : allRows.indexOf(_pendingNewRow!);
+        if (pendingIdx >= 0) {
+          allRows[pendingIdx] = newRow;
+        } else if (_editingOptions.insertRowPosition ==
+            FitGridPlusInsertRowPosition.bottom) {
+          allRows.add(newRow);
+        } else {
+          allRows.insert(0, newRow);
+        }
+        _pendingNewRow = null;
+        committedRow = newRow;
+      } else {
+        final targetRow = _fitController!.data.view[_editingRowIndex!];
+        var updatedRow = Map<String, dynamic>.from(workingDraft);
+        if (_dataSource is AsyncPagedFitGridPlusDataSource &&
+            (_dataSource as AsyncPagedFitGridPlusDataSource).update != null) {
+          final asyncDs = _dataSource as AsyncPagedFitGridPlusDataSource;
+          final Object key =
+              (targetRow[asyncDs.keyField] ??
+                      targetRow['id'] ??
+                      targetRow['ID'] ??
+                      _editingRowIndex!)
+                  as Object;
+          final remoteUpdated = await asyncDs.update!(key, updatedRow);
+          if (remoteUpdated != null) {
+            updatedRow = Map<String, dynamic>.from(remoteUpdated);
+          }
+        }
+        final globalIndex = allRows.indexOf(targetRow);
+        if (globalIndex != -1) {
+          allRows[globalIndex] = updatedRow;
+        }
+        committedRow = updatedRow;
+      }
+
+      _fitController!.data.rows = allRows;
+      if (_dataSource is LocalFitGridPlusDataSource) {
+        (_dataSource as LocalFitGridPlusDataSource).setData(allRows);
+      } else if (_dataSource is AsyncPagedFitGridPlusDataSource) {
+        await reloadRemotePage();
+      }
+      if (_activeDynamicDatasource != null &&
+          !_activeDynamicDatasource!.isReadonly) {
+        FitGridPlusDynamicStorage.updateDataRows(
+          _activeDynamicDatasource!.name,
+          allRows,
+        );
+      }
+
+      final savedRow = Map<String, dynamic>.from(committedRow);
+      final insertedIndex = isAdding
+          ? (_fitController?.data.view.indexOf(committedRow) ??
+                (_editingOptions.insertRowPosition ==
+                        FitGridPlusInsertRowPosition.top
+                    ? 0
+                    : allRows.length - 1))
+          : (targetIndex ?? 0);
+
+      _editingRowIndex = null;
+      _isAddingRow = false;
+      _draftRow = null;
+      _validationErrors.clear();
+
+      logEditEvent(
+        FitGridPlusEditEvent(
+          action: 'save',
+          rowIndex: targetIndex,
+          message: isAdding
+              ? 'Successfully added new record'
+              : 'Successfully saved row #${targetIndex ?? 0}',
+          data: savedRow,
+        ),
+      );
+
+      // 8. Specific post-commit lifecycle hooks
+      if (isAdding) {
+        _events.onRowInserted?.call(
+          FitGridPlusRowInsertedEvent(
+            data: savedRow,
+            rowIndex: insertedIndex < 0 ? 0 : insertedIndex,
+          ),
+        );
+      } else {
+        _events.onRowUpdated?.call(
+          FitGridPlusRowUpdatedEvent(
+            rowIndex: targetIndex ?? 0,
+            data: savedRow,
+            oldData: originalRow,
+            changes: changes,
+          ),
+        );
+      }
+
+      // 9. Unified onSaved & legacy afterSave hooks
+      _events.onSaved?.call(
+        FitGridPlusSavedEvent(
+          changeType: changeType,
+          rowIndex: isAdding ? (insertedIndex < 0 ? 0 : insertedIndex) : targetIndex,
+          row: savedRow,
+          oldRow: isAdding ? null : originalRow,
+          changes: changes,
+        ),
+      );
+      _editingOptions.afterSave?.call(savedRow);
+
+      notifyListeners();
+      return null;
+    } catch (e, st) {
+      _events.onDataErrorOccurred?.call(
+        FitGridPlusDataErrorEvent(
+          error: e,
+          stackTrace: st,
+          operation: op,
+        ),
+      );
+      logEditEvent(
+        FitGridPlusEditEvent(
+          action: 'error',
+          rowIndex: _editingRowIndex,
+          message: 'Save failed: $e',
+        ),
+      );
+      notifyListeners();
+      return e.toString();
+    }
+  }
+
+  /// Validates, fires lifecycle events for, and commits a single inline cell edit
+  /// while preserving the raw typed [newValue].
+  Future<String?> commitCellEdit({
+    required Map<String, dynamic> row,
+    required int rowIndex,
+    required FitGridPlusColumn column,
+    required dynamic newValue,
+  }) async {
+    _lastSaveWasCanceled = false;
+    if (isReadonly || _fitController == null) {
+      return 'Table is read-only';
+    }
+    if (row[column.field] == newValue) {
+      return null;
+    }
+
+    final oldData = Map<String, dynamic>.from(row);
+    final newData = Map<String, dynamic>.from(row)..[column.field] = newValue;
+    final changes = <String, dynamic>{column.field: newValue};
+
+    try {
+      final colErr = column.validate(newValue);
+      final broken = <String, String>{
+        column.field: ?colErr,
+      };
+
+      if (_events.onRowValidating != null) {
+        final valEvent = FitGridPlusRowValidatingEvent(
+          rowIndex: rowIndex,
+          isNewRow: false,
+          oldData: oldData,
+          newData: newData,
+          changes: changes,
+          brokenRules: broken,
+          isValid: broken.isEmpty,
+        );
+        await _events.onRowValidating!(valEvent);
+        if (!valEvent.isValid || valEvent.brokenRules.isNotEmpty) {
+          final err = valEvent.errorText ??
+              (valEvent.brokenRules.isNotEmpty
+                  ? valEvent.brokenRules.values.first
+                  : 'Cell validation failed');
+          _rejectCellEdit(rowIndex, column.field, err, valEvent.brokenRules);
+          return err;
+        }
+      } else if (colErr != null) {
+        _rejectCellEdit(rowIndex, column.field, colErr, broken);
+        return colErr;
+      }
+
+      if (_editingOptions.beforeSave != null) {
+        final err = await _editingOptions.beforeSave!(oldData, newData);
+        if (err != null) {
+          _rejectCellEdit(rowIndex, column.field, err, {column.field: err});
+          return err;
+        }
+      }
+
+      if (_events.onSaving != null) {
+        final savingEvent = FitGridPlusSavingEvent(
+          changeType: FitGridPlusEditChangeType.update,
+          rowIndex: rowIndex,
+          oldData: oldData,
+          newData: newData,
+          changes: changes,
+        );
+        await _events.onSaving!(savingEvent);
+        if (savingEvent.cancel) {
+          _lastSaveWasCanceled = true;
+          notifyListeners();
+          return null;
+        }
+      }
+
+      if (_events.onRowUpdating != null) {
+        final updEvent = FitGridPlusRowUpdatingEvent(
+          rowIndex: rowIndex,
+          oldData: oldData,
+          newData: newData,
+          changes: changes,
+        );
+        await _events.onRowUpdating!(updEvent);
+        if (updEvent.cancel) {
+          _lastSaveWasCanceled = true;
+          notifyListeners();
+          return null;
+        }
+      }
+
+      var committedRow = newData;
       if (_dataSource is AsyncPagedFitGridPlusDataSource &&
           (_dataSource as AsyncPagedFitGridPlusDataSource).update != null) {
         final asyncDs = _dataSource as AsyncPagedFitGridPlusDataSource;
         final Object key =
-            (targetRow[asyncDs.keyField] ??
-                    targetRow['id'] ??
-                    targetRow['ID'] ??
-                    _editingRowIndex!)
+            (row[asyncDs.keyField] ?? row['id'] ?? row['ID'] ?? rowIndex)
                 as Object;
-        final remoteUpdated = await asyncDs.update!(key, updatedRow);
+        final remoteUpdated = await asyncDs.update!(key, committedRow);
         if (remoteUpdated != null) {
-          updatedRow = Map<String, dynamic>.from(remoteUpdated);
+          committedRow = Map<String, dynamic>.from(remoteUpdated);
         }
       }
-      final globalIndex = allRows.indexOf(targetRow);
-      if (globalIndex != -1) {
-        allRows[globalIndex] = updatedRow;
+
+      final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
+      final globalIdx = allRows.indexOf(row);
+      if (globalIdx != -1) {
+        row.addAll(committedRow);
+        allRows[globalIdx] = row;
+      } else {
+        row.addAll(committedRow);
       }
-    }
-    _fitController!.data.rows = allRows;
-    if (_dataSource is LocalFitGridPlusDataSource) {
-      (_dataSource as LocalFitGridPlusDataSource).setData(allRows);
-    } else if (_dataSource is AsyncPagedFitGridPlusDataSource) {
-      await reloadRemotePage();
-    }
-    if (_activeDynamicDatasource != null &&
-        !_activeDynamicDatasource!.isReadonly) {
-      FitGridPlusDynamicStorage.updateDataRows(
-        _activeDynamicDatasource!.name,
-        allRows,
+
+      _fitController!.data.rows = allRows;
+      if (_dataSource is LocalFitGridPlusDataSource) {
+        (_dataSource as LocalFitGridPlusDataSource).setData(allRows);
+      } else if (_dataSource is AsyncPagedFitGridPlusDataSource) {
+        await reloadRemotePage();
+      }
+      if (_activeDynamicDatasource != null &&
+          !_activeDynamicDatasource!.isReadonly) {
+        FitGridPlusDynamicStorage.updateDataRows(
+          _activeDynamicDatasource!.name,
+          allRows,
+        );
+      }
+
+      final savedSnapshot = Map<String, dynamic>.from(row);
+      column.onChanged?.call(savedSnapshot[column.field], row);
+      _editingOptions.commit?.call(column.field, savedSnapshot[column.field]);
+
+      logEditEvent(
+        FitGridPlusEditEvent(
+          action: 'save',
+          rowIndex: rowIndex,
+          field: column.field,
+          oldValue: oldData[column.field],
+          newValue: savedSnapshot[column.field],
+          message:
+              'Updated cell "${column.field}" on row #$rowIndex: ${oldData[column.field] ?? "null"} → ${savedSnapshot[column.field] ?? "null"}',
+          data: savedSnapshot,
+        ),
       );
+
+      _events.onRowUpdated?.call(
+        FitGridPlusRowUpdatedEvent(
+          rowIndex: rowIndex,
+          data: savedSnapshot,
+          oldData: oldData,
+          changes: changes,
+        ),
+      );
+      _events.onSaved?.call(
+        FitGridPlusSavedEvent(
+          changeType: FitGridPlusEditChangeType.update,
+          rowIndex: rowIndex,
+          row: savedSnapshot,
+          oldRow: oldData,
+          changes: changes,
+        ),
+      );
+      _editingOptions.afterSave?.call(savedSnapshot);
+
+      _validationErrors.remove(column.field);
+      notifyListeners();
+      return null;
+    } catch (e, st) {
+      _events.onDataErrorOccurred?.call(
+        FitGridPlusDataErrorEvent(
+          error: e,
+          stackTrace: st,
+          operation: FitGridPlusDataOperation.update,
+        ),
+      );
+      logEditEvent(
+        FitGridPlusEditEvent(
+          action: 'error',
+          rowIndex: rowIndex,
+          field: column.field,
+          message: 'Cell save failed: $e',
+        ),
+      );
+      notifyListeners();
+      return e.toString();
     }
-
-    final savedRow = Map<String, dynamic>.from(_draftRow!);
-
-    _editingRowIndex = null;
-    _isAddingRow = false;
-    _draftRow = null;
-    _validationErrors.clear();
-
-    logEditEvent(
-      FitGridPlusEditEvent(
-        action: 'save',
-        rowIndex: targetIndex,
-        message: isAdding
-            ? 'Successfully added new record'
-            : 'Successfully saved row #${targetIndex ?? 0}',
-        data: savedRow,
-      ),
-    );
-
-    // 5. afterSave lifecycle hook
-    _editingOptions.afterSave?.call(savedRow);
-
-    notifyListeners();
-    return null;
   }
 
-  /// Deletes a row at [rowIndex] after running beforeDelete guard.
+  void _rejectCellEdit(
+    int rowIndex,
+    String field,
+    String err,
+    Map<String, String> broken,
+  ) {
+    _validationErrors
+      ..clear()
+      ..addAll(broken);
+    logEditEvent(
+      FitGridPlusEditEvent(
+        action: 'error',
+        rowIndex: rowIndex,
+        field: field,
+        message: 'Cell validation failed: $err',
+      ),
+    );
+    _fitController?.editing.begin(rowIndex, field);
+    _fitController?.editing.reject(err);
+    notifyListeners();
+  }
+
+  /// Deletes a row at [rowIndex] after running deletion guards and lifecycle events.
   Future<bool> deleteRow(int rowIndex) async {
     if (isReadonly) return false;
     if (_fitController == null) return false;
@@ -646,61 +1215,109 @@ class FitGridPlusController extends ChangeNotifier {
     if (rowIndex < 0 || rowIndex >= viewRows.length) return false;
 
     final targetRow = viewRows[rowIndex];
+    final rowSnapshot = Map<String, dynamic>.from(targetRow);
 
-    // 1. beforeDelete hook
-    if (_editingOptions.beforeDelete != null) {
-      final proceed = await _editingOptions.beforeDelete!(targetRow);
-      if (!proceed) return false;
-    }
+    try {
+      // 1. beforeDelete legacy hook
+      if (_editingOptions.beforeDelete != null) {
+        final proceed = await _editingOptions.beforeDelete!(rowSnapshot);
+        if (!proceed) return false;
+      }
 
-    // 2. Remove row from dataset
-    if (_dataSource is AsyncPagedFitGridPlusDataSource &&
-        (_dataSource as AsyncPagedFitGridPlusDataSource).remove != null) {
-      final asyncDs = _dataSource as AsyncPagedFitGridPlusDataSource;
-      final Object key =
-          (targetRow[asyncDs.keyField] ??
-                  targetRow['id'] ??
-                  targetRow['ID'] ??
-                  rowIndex)
-              as Object;
-      final removed = await asyncDs.remove!(key, targetRow);
-      if (!removed) return false;
-    }
-    final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
-    allRows.remove(targetRow);
-    _fitController!.data.rows = allRows;
-    if (_dataSource is LocalFitGridPlusDataSource) {
-      (_dataSource as LocalFitGridPlusDataSource).setData(allRows);
-    } else if (_dataSource is AsyncPagedFitGridPlusDataSource) {
-      await reloadRemotePage();
-    }
-    if (_activeDynamicDatasource != null &&
-        !_activeDynamicDatasource!.isReadonly) {
-      FitGridPlusDynamicStorage.updateDataRows(
-        _activeDynamicDatasource!.name,
-        allRows,
+      // 2. Unified onSaving hook
+      if (_events.onSaving != null) {
+        final savingEvent = FitGridPlusSavingEvent(
+          changeType: FitGridPlusEditChangeType.remove,
+          rowIndex: rowIndex,
+          oldData: rowSnapshot,
+          newData: null,
+          changes: const {},
+        );
+        await _events.onSaving!(savingEvent);
+        if (savingEvent.cancel) return false;
+      }
+
+      // 3. Cancelable onRowRemoving hook
+      if (_events.onRowRemoving != null) {
+        final remEvent = FitGridPlusRowRemovingEvent(
+          rowIndex: rowIndex,
+          row: rowSnapshot,
+        );
+        await _events.onRowRemoving!(remEvent);
+        if (remEvent.cancel) return false;
+      }
+
+      // 4. Remove row from dataset
+      if (_dataSource is AsyncPagedFitGridPlusDataSource &&
+          (_dataSource as AsyncPagedFitGridPlusDataSource).remove != null) {
+        final asyncDs = _dataSource as AsyncPagedFitGridPlusDataSource;
+        final Object key =
+            (targetRow[asyncDs.keyField] ??
+                    targetRow['id'] ??
+                    targetRow['ID'] ??
+                    rowIndex)
+                as Object;
+        final removed = await asyncDs.remove!(key, targetRow);
+        if (!removed) return false;
+      }
+      final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
+      allRows.remove(targetRow);
+      _fitController!.data.rows = allRows;
+      if (_dataSource is LocalFitGridPlusDataSource) {
+        (_dataSource as LocalFitGridPlusDataSource).setData(allRows);
+      } else if (_dataSource is AsyncPagedFitGridPlusDataSource) {
+        await reloadRemotePage();
+      }
+      if (_activeDynamicDatasource != null &&
+          !_activeDynamicDatasource!.isReadonly) {
+        FitGridPlusDynamicStorage.updateDataRows(
+          _activeDynamicDatasource!.name,
+          allRows,
+        );
+      }
+
+      final idVal =
+          targetRow['OrderID'] ??
+          targetRow['id'] ??
+          targetRow['ID'] ??
+          '#$rowIndex';
+      logEditEvent(
+        FitGridPlusEditEvent(
+          action: 'delete',
+          rowIndex: rowIndex,
+          message: 'Deleted row #$rowIndex ($idVal)',
+          data: rowSnapshot,
+        ),
       );
+
+      // 5. Post-delete lifecycle hooks
+      _events.onRowRemoved?.call(
+        FitGridPlusRowRemovedEvent(rowIndex: rowIndex, row: rowSnapshot),
+      );
+      _events.onSaved?.call(
+        FitGridPlusSavedEvent(
+          changeType: FitGridPlusEditChangeType.remove,
+          rowIndex: rowIndex,
+          row: rowSnapshot,
+          oldRow: rowSnapshot,
+          changes: const {},
+        ),
+      );
+      _editingOptions.afterDelete?.call(rowSnapshot);
+
+      notifyListeners();
+      return true;
+    } catch (e, st) {
+      _events.onDataErrorOccurred?.call(
+        FitGridPlusDataErrorEvent(
+          error: e,
+          stackTrace: st,
+          operation: FitGridPlusDataOperation.remove,
+        ),
+      );
+      notifyListeners();
+      return false;
     }
-
-    final idVal =
-        targetRow['OrderID'] ??
-        targetRow['id'] ??
-        targetRow['ID'] ??
-        '#$rowIndex';
-    logEditEvent(
-      FitGridPlusEditEvent(
-        action: 'delete',
-        rowIndex: rowIndex,
-        message: 'Deleted row #$rowIndex ($idVal)',
-        data: targetRow,
-      ),
-    );
-
-    // 3. afterDelete hook
-    _editingOptions.afterDelete?.call(targetRow);
-
-    notifyListeners();
-    return true;
   }
 
   /// Underlying FitGridController if attached.
@@ -795,6 +1412,11 @@ class FitGridPlusController extends ChangeNotifier {
         _fitController!.pagination.pageSize = pageSize;
       }
     }
+    _events.onGroupingChanged?.call(
+      FitGridPlusGroupingChangedEvent(
+        groupFields: List<String>.unmodifiable(_activeGrouping),
+      ),
+    );
     if (notify) {
       notifyListeners();
     }
@@ -989,6 +1611,15 @@ class FitGridPlusController extends ChangeNotifier {
               .toList();
         }
       }
+    } catch (e, st) {
+      _events.onDataErrorOccurred?.call(
+        FitGridPlusDataErrorEvent(
+          error: e,
+          stackTrace: st,
+          operation: FitGridPlusDataOperation.load,
+        ),
+      );
+      rethrow;
     } finally {
       _isRemoteFetching = false;
       if (!_disposed) {
@@ -997,9 +1628,55 @@ class FitGridPlusController extends ChangeNotifier {
     }
   }
 
+  void _emitPageChanged() {
+    if (_fitController == null) return;
+    final p = _fitController!.pagination;
+    if (p.pageIndex == _lastEmittedPageIndex &&
+        p.pageSize == _lastEmittedPageSize) {
+      return;
+    }
+    _lastEmittedPageIndex = p.pageIndex;
+    _lastEmittedPageSize = p.pageSize;
+    _events.onPageChanged?.call(
+      FitGridPlusPageChangedEvent(
+        page: p.pageIndex + 1,
+        pageIndex: p.pageIndex,
+        pageSize: p.pageSize,
+        totalRows: p.rowCount,
+      ),
+    );
+  }
+
+  void _emitSortingChanged() {
+    final keys = _fitController != null
+        ? List<FitGridSortKey>.of(_fitController!.data.sortKeys)
+        : (_activeSortColumn != null
+              ? <FitGridSortKey>[
+                  FitGridSortKey(
+                    _activeSortColumn!,
+                    _isSortDescending
+                        ? FitGridSortDirection.descending
+                        : FitGridSortDirection.ascending,
+                  ),
+                ]
+              : const <FitGridSortKey>[]);
+    if (listEquals(keys, _lastEmittedSortKeys)) return;
+    _lastEmittedSortKeys = keys;
+    _events.onSortingChanged?.call(
+      FitGridPlusSortingChangedEvent(
+        sortKeys: keys,
+        primaryField: keys.isNotEmpty ? keys.first.columnId : null,
+        descending:
+            keys.isNotEmpty &&
+            keys.first.direction == FitGridSortDirection.descending,
+      ),
+    );
+  }
+
   void _onFitPaginationChanged() {
     if (_disposed || _fitController == null) return;
     final p = _fitController!.pagination;
+    _emitPageChanged();
     if (isRemotePaged &&
         (p.pageIndex != _lastRemotePageIndex || p.pageSize != _lastRemotePageSize)) {
       final sizeChanged = p.pageSize != _lastRemotePageSize;
@@ -1014,17 +1691,20 @@ class FitGridPlusController extends ChangeNotifier {
 
   void _onFitControllerChanged() {
     if (_disposed) return;
-    if (isRemotePaged && _fitController != null) {
-      final currentSortKeys = _fitController!.data.sortKeys;
-      if (!listEquals(currentSortKeys, _lastRemoteSortKeys)) {
-        _lastRemoteSortKeys = List<FitGridSortKey>.of(currentSortKeys);
-        _activeSortColumn = currentSortKeys.isNotEmpty
-            ? currentSortKeys.first.columnId
-            : null;
-        _isSortDescending = currentSortKeys.isNotEmpty &&
-            currentSortKeys.first.direction == FitGridSortDirection.descending;
-        reloadRemotePage(resetToFirstPage: true);
-        return;
+    if (_fitController != null) {
+      _emitSortingChanged();
+      if (isRemotePaged) {
+        final currentSortKeys = _fitController!.data.sortKeys;
+        if (!listEquals(currentSortKeys, _lastRemoteSortKeys)) {
+          _lastRemoteSortKeys = List<FitGridSortKey>.of(currentSortKeys);
+          _activeSortColumn = currentSortKeys.isNotEmpty
+              ? currentSortKeys.first.columnId
+              : null;
+          _isSortDescending = currentSortKeys.isNotEmpty &&
+              currentSortKeys.first.direction == FitGridSortDirection.descending;
+          reloadRemotePage(resetToFirstPage: true);
+          return;
+        }
       }
     }
     final phase = SchedulerBinding.instance.schedulerPhase;
@@ -1090,6 +1770,9 @@ class FitGridPlusController extends ChangeNotifier {
     _lastRemotePageIndex = _fitController!.pagination.pageIndex;
     _lastRemotePageSize = _fitController!.pagination.pageSize;
     _lastRemoteSortKeys = List<FitGridSortKey>.of(_fitController!.data.sortKeys);
+    _lastEmittedPageIndex = _fitController!.pagination.pageIndex;
+    _lastEmittedPageSize = _fitController!.pagination.pageSize;
+    _lastEmittedSortKeys = List<FitGridSortKey>.of(_fitController!.data.sortKeys);
 
     // Column width overrides
     for (final col in _columns) {
@@ -1921,12 +2604,42 @@ class FitGridPlusController extends ChangeNotifier {
     final removed = _previousExpandedKeys.difference(updated);
     _previousExpandedKeys = Set<Object>.of(updated);
 
-    if (_masterDetailOptions?.onExpansionChanged != null) {
+    if (_masterDetailOptions?.onExpansionChanged != null ||
+        _events.onRowExpanded != null ||
+        _events.onRowCollapsed != null) {
+      final view = _fitController?.data.view ?? const <Map<String, dynamic>>[];
+      Map<String, dynamic>? findRowByKey(Object key) {
+        for (final r in view) {
+          if (resolveRowKey(r) == key) return r;
+        }
+        return null;
+      }
+
       for (final k in added) {
-        _masterDetailOptions!.onExpansionChanged!(k, true);
+        _masterDetailOptions?.onExpansionChanged?.call(k, true);
+        if (_events.onRowExpanded != null) {
+          final r = findRowByKey(k);
+          _events.onRowExpanded!(
+            FitGridPlusRowExpansionEvent(
+              rowKey: k,
+              row: r,
+              rowIndex: r == null ? null : view.indexOf(r),
+            ),
+          );
+        }
       }
       for (final k in removed) {
-        _masterDetailOptions!.onExpansionChanged!(k, false);
+        _masterDetailOptions?.onExpansionChanged?.call(k, false);
+        if (_events.onRowCollapsed != null) {
+          final r = findRowByKey(k);
+          _events.onRowCollapsed!(
+            FitGridPlusRowExpansionEvent(
+              rowKey: k,
+              row: r,
+              rowIndex: r == null ? null : view.indexOf(r),
+            ),
+          );
+        }
       }
     }
 
@@ -1966,6 +2679,7 @@ class FitGridPlusController extends ChangeNotifier {
       _applyAllFilterPredicates();
       _onFilterValueChanged?.call(filterValue);
     }
+    _emitFilterChanged(FitGridPlusFilterSource.filterRow);
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true, debounced: true);
     }
@@ -2014,6 +2728,11 @@ class FitGridPlusController extends ChangeNotifier {
         _fitController!.grouping.expandAll();
       }
     }
+    _events.onGroupingChanged?.call(
+      FitGridPlusGroupingChangedEvent(
+        groupFields: List<String>.unmodifiable(_activeGrouping),
+      ),
+    );
     if (notify) {
       notifyListeners();
     }
@@ -2203,11 +2922,56 @@ class FitGridPlusController extends ChangeNotifier {
   bool get filterEnabled => _filterEnabled;
   set filterEnabled(bool value) => setFilterEnabled(value);
 
+  void _emitFilterChanged(FitGridPlusFilterSource source) {
+    _events.onFilterChanged?.call(
+      FitGridPlusFilterChangedEvent(
+        filterValue: filterValue,
+        combinedFilter: getCombinedFilter(
+          includeDataSourceFilter: true,
+          expandCustomOperations: true,
+        ),
+        columnFilters: Map<String, Map<String, dynamic>>.unmodifiable({
+          for (final e in _activeFilters.entries)
+            e.key: Map<String, dynamic>.unmodifiable(e.value),
+        }),
+        filterEnabled: _filterEnabled,
+        source: source,
+        visibleRowCount: viewRows.length,
+      ),
+    );
+  }
+
+  bool _canChangeFilter(
+    List<dynamic>? previousFilter,
+    List<dynamic>? nextFilter,
+    FitGridPlusFilterSource source,
+  ) {
+    if (_events.onFilterChanging == null) return true;
+    final ev = FitGridPlusFilterChangingEvent(
+      previousFilter: previousFilter,
+      newFilter: nextFilter,
+      source: source,
+    );
+    _events.onFilterChanging!(ev);
+    return !ev.cancel;
+  }
+
   /// Enables or disables enforcement of the UI filter expression without clearing it.
-  void setFilterEnabled(bool enabled, {bool notify = true}) {
+  void setFilterEnabled(
+    bool enabled, {
+    bool notify = true,
+    FitGridPlusFilterSource source = FitGridPlusFilterSource.filterPanel,
+  }) {
     if (_filterEnabled == enabled) return;
     _filterEnabled = enabled;
     _applyAllFilterPredicates();
+    _events.onFilterEnabledChanged?.call(
+      FitGridPlusFilterEnabledChangedEvent(
+        enabled: enabled,
+        filterValue: filterValue,
+      ),
+    );
+    _emitFilterChanged(source);
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
     }
@@ -2336,11 +3100,18 @@ class FitGridPlusController extends ChangeNotifier {
     dynamic expression, {
     bool notify = true,
     bool enableFilter = true,
+    FitGridPlusFilterSource source = FitGridPlusFilterSource.programmatic,
   }) {
     final parsed = FitGridPlusFilterNode.fromExpression(
       expression,
       customOperations: _filterBuilderOptions.customOperations,
     )?.normalize(customOperations: _filterBuilderOptions.customOperations);
+
+    final prevExpr = filterValue;
+    final nextExpr = parsed?.toExpression();
+    if (!_canChangeFilter(prevExpr, nextExpr, source)) {
+      return;
+    }
 
     _filterNode = parsed;
     if (parsed != null && enableFilter) {
@@ -2352,6 +3123,7 @@ class FitGridPlusController extends ChangeNotifier {
     }
     _applyAllFilterPredicates();
     _onFilterValueChanged?.call(filterValue);
+    _emitFilterChanged(source);
 
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
@@ -2408,8 +3180,17 @@ class FitGridPlusController extends ChangeNotifier {
       customOperations: _filterBuilderOptions.customOperations,
     )?.normalize(customOperations: _filterBuilderOptions.customOperations);
 
+    if (!_canChangeFilter(
+      dataSourceFilter,
+      parsed?.toExpression(),
+      FitGridPlusFilterSource.programmatic,
+    )) {
+      return;
+    }
+
     _dataSourceFilterNode = parsed;
     _applyAllFilterPredicates();
+    _emitFilterChanged(FitGridPlusFilterSource.programmatic);
 
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
@@ -2487,12 +3268,19 @@ class FitGridPlusController extends ChangeNotifier {
 
   /// Clears all filters (when [filterName] is null or `'all'`), or selectively
   /// clears `'row'`, `'builder'`, `'search'`, or `'dataSource'`.
-  void clearFilter([String? filterName]) {
+  void clearFilter([
+    String? filterName,
+    FitGridPlusFilterSource source = FitGridPlusFilterSource.programmatic,
+  ]) {
     final target = filterName?.trim().toLowerCase();
     if (target == null || target.isEmpty || target == 'all') {
+      if (!_canChangeFilter(getCombinedFilter(), null, source)) {
+        return;
+      }
       _activeFilters.clear();
       _filterNode = null;
       _dataSourceFilterNode = null;
+      final prevSearch = _searchQuery;
       _searchQuery = '';
       _isApplyingFilters = true;
       try {
@@ -2502,6 +3290,16 @@ class FitGridPlusController extends ChangeNotifier {
       }
       _applyAllFilterPredicates();
       _onFilterValueChanged?.call(null);
+      _emitFilterChanged(source);
+      if (prevSearch.isNotEmpty) {
+        _events.onSearchChanged?.call(
+          FitGridPlusSearchChangedEvent(
+            query: '',
+            previousQuery: prevSearch,
+            visibleRowCount: viewRows.length,
+          ),
+        );
+      }
       if (isRemotePaged) {
         reloadRemotePage(resetToFirstPage: true);
       }
@@ -2512,12 +3310,12 @@ class FitGridPlusController extends ChangeNotifier {
     switch (target) {
       case 'row':
       case 'filterrow':
-        clearAllFilters();
+        clearAllFilters(source: source);
         break;
       case 'builder':
       case 'filtervalue':
       case 'filterpanel':
-        setFilterValue(null);
+        setFilterValue(null, source: source);
         break;
       case 'search':
         clearSearch();
@@ -2868,8 +3666,13 @@ class FitGridPlusController extends ChangeNotifier {
     String field, {
     required String operator,
     required dynamic value,
+    FitGridPlusFilterSource source = FitGridPlusFilterSource.programmatic,
   }) {
     final actualField = _resolveField(field) ?? field;
+    final candidateExpr = <dynamic>[actualField, operator, value];
+    if (!_canChangeFilter(filterValue, candidateExpr, source)) {
+      return;
+    }
     _activeFilters[actualField] = {'operator': operator, 'value': value};
     _applyActiveFilters();
     if (_filterSyncEnabled) {
@@ -2878,6 +3681,7 @@ class FitGridPlusController extends ChangeNotifier {
       _applyAllFilterPredicates();
       _onFilterValueChanged?.call(filterValue);
     }
+    _emitFilterChanged(source);
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
     }
@@ -2885,7 +3689,14 @@ class FitGridPlusController extends ChangeNotifier {
   }
 
   /// Applies multiple column filters at once joined by AND.
-  void setFilters(List<Map<String, dynamic>> filters, {bool replace = false}) {
+  void setFilters(
+    List<Map<String, dynamic>> filters, {
+    bool replace = false,
+    FitGridPlusFilterSource source = FitGridPlusFilterSource.programmatic,
+  }) {
+    if (!_canChangeFilter(filterValue, null, source)) {
+      return;
+    }
     if (replace) {
       _activeFilters.clear();
     }
@@ -2906,6 +3717,7 @@ class FitGridPlusController extends ChangeNotifier {
       _applyAllFilterPredicates();
       _onFilterValueChanged?.call(filterValue);
     }
+    _emitFilterChanged(source);
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
     }
@@ -2913,7 +3725,13 @@ class FitGridPlusController extends ChangeNotifier {
   }
 
   /// Removes filter from a specific column.
-  void removeFilter(String field) {
+  void removeFilter(
+    String field, {
+    FitGridPlusFilterSource source = FitGridPlusFilterSource.programmatic,
+  }) {
+    if (!_canChangeFilter(filterValue, null, source)) {
+      return;
+    }
     final actualField = _resolveField(field) ?? field;
     _activeFilters.remove(field);
     _activeFilters.remove(actualField);
@@ -2931,6 +3749,7 @@ class FitGridPlusController extends ChangeNotifier {
       _applyAllFilterPredicates();
       _onFilterValueChanged?.call(filterValue);
     }
+    _emitFilterChanged(source);
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
     }
@@ -2939,7 +3758,12 @@ class FitGridPlusController extends ChangeNotifier {
 
   /// Clears all UI column filters and Filter Builder expression, preserving
   /// any programmatic [dataSourceFilter].
-  void clearAllFilters() {
+  void clearAllFilters({
+    FitGridPlusFilterSource source = FitGridPlusFilterSource.programmatic,
+  }) {
+    if (!_canChangeFilter(filterValue, null, source)) {
+      return;
+    }
     _activeFilters.clear();
     _filterNode = null;
     _isApplyingFilters = true;
@@ -2950,6 +3774,7 @@ class FitGridPlusController extends ChangeNotifier {
     }
     _applyAllFilterPredicates();
     _onFilterValueChanged?.call(null);
+    _emitFilterChanged(source);
     if (isRemotePaged) {
       reloadRemotePage(resetToFirstPage: true);
     }
@@ -3240,9 +4065,19 @@ class FitGridPlusController extends ChangeNotifier {
 
   /// Applies global text search across all columns.
   void search(String query, {bool notify = true}) {
-    final changed = _searchQuery != query;
+    final prev = _searchQuery;
+    final changed = prev != query;
     _searchQuery = query;
     _fitController?.filter.query = query.trim();
+    if (changed) {
+      _events.onSearchChanged?.call(
+        FitGridPlusSearchChangedEvent(
+          query: query,
+          previousQuery: prev,
+          visibleRowCount: viewRows.length,
+        ),
+      );
+    }
     if (isRemotePaged && changed) {
       reloadRemotePage(resetToFirstPage: true, debounced: notify);
     }
@@ -3285,6 +4120,7 @@ class FitGridPlusController extends ChangeNotifier {
 
     _activeSortColumn = field;
     _isSortDescending = descending;
+    _emitSortingChanged();
     if (notify) {
       notifyListeners();
     }
@@ -3325,6 +4161,7 @@ class FitGridPlusController extends ChangeNotifier {
               as String?;
       _isSortDescending = (sortConfigs.first['descending'] as bool?) ?? false;
     }
+    _emitSortingChanged();
     notifyListeners();
   }
 
@@ -3336,6 +4173,7 @@ class FitGridPlusController extends ChangeNotifier {
     _fitController?.clearSort();
     _activeSortColumn = null;
     _isSortDescending = false;
+    _emitSortingChanged();
     if (isRemotePaged) {
       _lastRemoteSortKeys = const [];
       reloadRemotePage(resetToFirstPage: true);
@@ -3352,12 +4190,21 @@ class FitGridPlusController extends ChangeNotifier {
       _hiddenFields.add(actual);
     }
     _fitController?.columns.setVisible(actual, visible);
+    _events.onColumnVisibilityChanged?.call(
+      FitGridPlusColumnVisibilityChangedEvent(
+        column: columnByField(actual),
+        field: actual,
+        visible: visible,
+        hiddenFields: Set<String>.unmodifiable(_hiddenFields),
+      ),
+    );
     notifyListeners();
   }
 
   /// Shows ONLY the specified columns and hides all other columns.
   void showOnlyColumns(List<String> fields) {
     final targetFields = fields.map((f) => _resolveField(f) ?? f).toSet();
+    final prevHidden = Set<String>.of(_hiddenFields);
     _hiddenFields.clear();
     _hiddenFields.addAll(
       _columns.map((c) => c.field).where((f) => !targetFields.contains(f)),
@@ -3371,6 +4218,20 @@ class FitGridPlusController extends ChangeNotifier {
         );
       }
     }
+    for (final col in _columns) {
+      final nowVisible = targetFields.contains(col.field);
+      final wasVisible = !prevHidden.contains(col.field);
+      if (nowVisible != wasVisible) {
+        _events.onColumnVisibilityChanged?.call(
+          FitGridPlusColumnVisibilityChangedEvent(
+            column: col,
+            field: col.field,
+            visible: nowVisible,
+            hiddenFields: Set<String>.unmodifiable(_hiddenFields),
+          ),
+        );
+      }
+    }
     notifyListeners();
   }
 
@@ -3378,20 +4239,42 @@ class FitGridPlusController extends ChangeNotifier {
   void setColumnsVisibility(Map<String, bool> visibilityMap) {
     for (final entry in visibilityMap.entries) {
       final actual = _resolveField(entry.key) ?? entry.key;
+      final wasVisible = !_hiddenFields.contains(actual);
       if (entry.value) {
         _hiddenFields.remove(actual);
       } else {
         _hiddenFields.add(actual);
       }
       _fitController?.columns.setVisible(actual, entry.value);
+      if (wasVisible != entry.value) {
+        _events.onColumnVisibilityChanged?.call(
+          FitGridPlusColumnVisibilityChangedEvent(
+            column: columnByField(actual),
+            field: actual,
+            visible: entry.value,
+            hiddenFields: Set<String>.unmodifiable(_hiddenFields),
+          ),
+        );
+      }
     }
     notifyListeners();
   }
 
   /// Restores visibility of all columns.
   void showAllColumns() {
+    final previouslyHidden = List<String>.of(_hiddenFields);
     _hiddenFields.clear();
     _fitController?.columns.showAll();
+    for (final field in previouslyHidden) {
+      _events.onColumnVisibilityChanged?.call(
+        FitGridPlusColumnVisibilityChangedEvent(
+          column: columnByField(field),
+          field: field,
+          visible: true,
+          hiddenFields: const <String>{},
+        ),
+      );
+    }
     notifyListeners();
   }
 
@@ -3743,42 +4626,66 @@ class FitGridPlusController extends ChangeNotifier {
       selectedOnly: selectedOnly,
     );
 
-    final bytes = fitGridToXlsx(exportData);
     final rawName = (fileName != null && fileName.trim().isNotEmpty)
         ? fileName.trim()
         : 'grid_export_${DateTime.now().millisecondsSinceEpoch}';
-    final cleanName = rawName.replaceAll(
-      RegExp(r'\.xlsx$', caseSensitive: false),
-      '',
+    final exportEvent = FitGridPlusExportEvent(
+      format: FitGridPlusExportFormat.xlsx,
+      fileName: rawName,
+      selectedOnly: selectedOnly,
+      rowCount: exportData.rows.length,
     );
+    if (_events.onExporting != null) {
+      await _events.onExporting!(exportEvent);
+      if (exportEvent.cancel) return null;
+    }
 
     try {
-      final savedPath = await FileSaver.instance.saveAs(
-        name: cleanName,
-        bytes: bytes,
-        fileExtension: 'xlsx',
-        mimeType: MimeType.microsoftExcel,
-        dialogTitle: 'Export Grid Data to Excel',
+      final bytes = fitGridToXlsx(exportData);
+      final cleanName = exportEvent.fileName.replaceAll(
+        RegExp(r'\.xlsx$', caseSensitive: false),
+        '',
       );
+
+      String? savedPath;
+      try {
+        savedPath = await FileSaver.instance.saveAs(
+          name: cleanName,
+          bytes: bytes,
+          fileExtension: 'xlsx',
+          mimeType: MimeType.microsoftExcel,
+          dialogTitle: 'Export Grid Data to Excel',
+        );
+      } on UnsupportedError catch (e) {
+        debugPrint(
+          'saveAs unsupported on platform ($e), falling back to saveFile',
+        );
+        savedPath = await FileSaver.instance.saveFile(
+          name: cleanName,
+          bytes: bytes,
+          fileExtension: 'xlsx',
+          mimeType: MimeType.microsoftExcel,
+        );
+      } catch (e) {
+        debugPrint('saveAs error ($e), falling back to saveFile');
+        savedPath = await FileSaver.instance.saveFile(
+          name: cleanName,
+          bytes: bytes,
+          fileExtension: 'xlsx',
+          mimeType: MimeType.microsoftExcel,
+        );
+      }
+      _events.onExported?.call(exportEvent);
       return savedPath;
-    } on UnsupportedError catch (e) {
-      debugPrint(
-        'saveAs unsupported on platform ($e), falling back to saveFile',
+    } catch (e, st) {
+      _events.onDataErrorOccurred?.call(
+        FitGridPlusDataErrorEvent(
+          error: e,
+          stackTrace: st,
+          operation: FitGridPlusDataOperation.export,
+        ),
       );
-      return await FileSaver.instance.saveFile(
-        name: cleanName,
-        bytes: bytes,
-        fileExtension: 'xlsx',
-        mimeType: MimeType.microsoftExcel,
-      );
-    } catch (e) {
-      debugPrint('saveAs error ($e), falling back to saveFile');
-      return await FileSaver.instance.saveFile(
-        name: cleanName,
-        bytes: bytes,
-        fileExtension: 'xlsx',
-        mimeType: MimeType.microsoftExcel,
-      );
+      rethrow;
     }
   }
 
@@ -3800,67 +4707,100 @@ class FitGridPlusController extends ChangeNotifier {
         ? fileName.trim()
         : 'grid_export_${DateTime.now().millisecondsSinceEpoch}';
     final fmt = format.toLowerCase().trim();
+    final exportFormat = switch (fmt) {
+      'csv' => FitGridPlusExportFormat.csv,
+      'tsv' => FitGridPlusExportFormat.tsv,
+      'json' => FitGridPlusExportFormat.json,
+      _ => FitGridPlusExportFormat.xlsx,
+    };
 
     final exportData = fc.export(
       includeHeaders: includeHeaders,
       selectedOnly: selectedOnly,
     );
 
-    Uint8List bytes;
-    String extension;
-    MimeType mimeType;
-
-    if (fmt == 'xlsx') {
-      bytes = fitGridToXlsx(exportData);
-      extension = 'xlsx';
-      mimeType = MimeType.microsoftExcel;
-    } else if (fmt == 'csv') {
-      final content = fitGridToCsv(exportData);
-      bytes = Uint8List.fromList(utf8.encode(content));
-      extension = 'csv';
-      mimeType = MimeType.csv;
-    } else if (fmt == 'tsv') {
-      final content = fitGridToTsv(exportData);
-      bytes = Uint8List.fromList(utf8.encode(content));
-      extension = 'tsv';
-      mimeType = MimeType.text;
-    } else if (fmt == 'json') {
-      final rows = fc.data.view;
-      final jsonStr = const JsonEncoder.withIndent('  ').convert(rows);
-      bytes = Uint8List.fromList(utf8.encode(jsonStr));
-      extension = 'json';
-      mimeType = MimeType.json;
-    } else {
-      throw Exception('Unsupported export format: $format');
+    final exportEvent = FitGridPlusExportEvent(
+      format: exportFormat,
+      fileName: rawName,
+      selectedOnly: selectedOnly,
+      rowCount: exportData.rows.length,
+    );
+    if (_events.onExporting != null) {
+      await _events.onExporting!(exportEvent);
+      if (exportEvent.cancel) return '';
     }
 
-    final cleanName = rawName.replaceAll(
-      RegExp('\\.$extension\$', caseSensitive: false),
-      '',
-    );
+    try {
+      Uint8List bytes;
+      String extension;
+      MimeType mimeType;
 
-    if (useSaveAs) {
-      try {
-        final path = await FileSaver.instance.saveAs(
+      if (fmt == 'xlsx') {
+        bytes = fitGridToXlsx(exportData);
+        extension = 'xlsx';
+        mimeType = MimeType.microsoftExcel;
+      } else if (fmt == 'csv') {
+        final content = fitGridToCsv(exportData);
+        bytes = Uint8List.fromList(utf8.encode(content));
+        extension = 'csv';
+        mimeType = MimeType.csv;
+      } else if (fmt == 'tsv') {
+        final content = fitGridToTsv(exportData);
+        bytes = Uint8List.fromList(utf8.encode(content));
+        extension = 'tsv';
+        mimeType = MimeType.text;
+      } else if (fmt == 'json') {
+        final rows = fc.data.view;
+        final jsonStr = const JsonEncoder.withIndent('  ').convert(rows);
+        bytes = Uint8List.fromList(utf8.encode(jsonStr));
+        extension = 'json';
+        mimeType = MimeType.json;
+      } else {
+        throw Exception('Unsupported export format: $format');
+      }
+
+      final cleanName = exportEvent.fileName.replaceAll(
+        RegExp('\\.$extension\$', caseSensitive: false),
+        '',
+      );
+
+      String savedPath = '';
+      if (useSaveAs) {
+        try {
+          final path = await FileSaver.instance.saveAs(
+            name: cleanName,
+            bytes: bytes,
+            fileExtension: extension,
+            mimeType: mimeType,
+            dialogTitle: 'Export Grid Data',
+          );
+          if (path != null && path.isNotEmpty) {
+            savedPath = path;
+          }
+        } catch (e) {
+          debugPrint('FileSaver.saveAs failed ($e), falling back to saveFile');
+        }
+      }
+
+      if (savedPath.isEmpty) {
+        savedPath = await FileSaver.instance.saveFile(
           name: cleanName,
           bytes: bytes,
           fileExtension: extension,
           mimeType: mimeType,
-          dialogTitle: 'Export Grid Data',
         );
-        if (path != null && path.isNotEmpty) {
-          return path;
-        }
-      } catch (e) {
-        debugPrint('FileSaver.saveAs failed ($e), falling back to saveFile');
       }
+      _events.onExported?.call(exportEvent);
+      return savedPath;
+    } catch (e, st) {
+      _events.onDataErrorOccurred?.call(
+        FitGridPlusDataErrorEvent(
+          error: e,
+          stackTrace: st,
+          operation: FitGridPlusDataOperation.export,
+        ),
+      );
+      rethrow;
     }
-
-    return await FileSaver.instance.saveFile(
-      name: cleanName,
-      bytes: bytes,
-      fileExtension: extension,
-      mimeType: mimeType,
-    );
   }
 }

@@ -39,6 +39,7 @@ class FitGridHeader<T> extends StatelessWidget {
     this.onAutoSize,
     this.onReorder,
     this.onColumnMenu,
+    this.onHeaderTap,
     this.activeFilters = const <String>{},
     this.columnGroups = const <FitGridColumnGroup>[],
     super.key,
@@ -92,6 +93,9 @@ class FitGridHeader<T> extends StatelessWidget {
   /// Opens the column menu for a column. Given the context of the button that
   /// asked, so the menu can be anchored to it. Null shows no menu button.
   final void Function(String columnId, BuildContext anchor)? onColumnMenu;
+
+  /// Called whenever a header cell is tapped, with the column and its index.
+  final void Function(FitGridColumn<T> column, int columnIndex)? onHeaderTap;
 
   /// Ids of the columns carrying a filter, whose headers show a filter glyph.
   final Set<String> activeFilters;
@@ -319,8 +323,15 @@ class _Band<T> extends StatelessWidget {
               sortPriority: header.sortKeys.length > 1
                   ? header.sortStateOf(header.columns[i].id).$1
                   : -1,
-              onTap: header.columns[i].sortable && header.onSort != null
-                  ? () => header.onSort!(header.columns[i].id)
+              onTap: (header.onHeaderTap != null ||
+                      (header.columns[i].sortable && header.onSort != null))
+                  ? () {
+                      header.onHeaderTap?.call(header.columns[i], i);
+                      if (header.columns[i].sortable &&
+                          header.onSort != null) {
+                        header.onSort!(header.columns[i].id);
+                      }
+                    }
                   : null,
               onReorder: header.onReorder,
               onMenu:

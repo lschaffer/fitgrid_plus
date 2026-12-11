@@ -11,6 +11,7 @@ import 'examples/data_auditor_example.dart';
 import 'examples/mobile_card_view_example.dart';
 import 'examples/async_paged_data_example.dart';
 import 'examples/filter_builder_example.dart';
+import 'examples/events_and_custom_editors_example.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -98,6 +99,14 @@ enum ShowcaseDemo {
     icon: Icons.filter_list_rounded,
     badge: 'Filtering',
     sourceFilePath: 'example/lib/examples/filter_builder_example.dart',
+  ),
+  eventsAndCustomEditors(
+    id: 'events_and_custom_editors',
+    title: 'Feature 10: Events & Custom Editors',
+    subtitle: 'Lifecycle guards, cross-field validation, custom editors & event log',
+    icon: Icons.sensors_rounded,
+    badge: 'Events',
+    sourceFilePath: 'example/lib/examples/events_and_custom_editors_example.dart',
   );
 
   final String id;
@@ -469,6 +478,11 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
         );
       case ShowcaseDemo.filterBuilder:
         return FilterBuilderExamplePage(
+          isDarkMode: widget.isDarkMode,
+          onToggleTheme: widget.onToggleTheme,
+        );
+      case ShowcaseDemo.eventsAndCustomEditors:
+        return EventsAndCustomEditorsExamplePage(
           isDarkMode: widget.isDarkMode,
           onToggleTheme: widget.onToggleTheme,
         );

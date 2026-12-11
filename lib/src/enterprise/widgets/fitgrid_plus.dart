@@ -10,6 +10,7 @@ import '../models/fitgrid_plus_conditional_format.dart';
 import '../models/fitgrid_plus_context_action.dart';
 import '../models/fitgrid_plus_data_source.dart';
 import '../models/fitgrid_plus_editing_options.dart';
+import '../models/fitgrid_plus_events.dart';
 import '../models/fitgrid_plus_filter_builder_options.dart';
 import '../models/fitgrid_plus_master_detail.dart';
 import '../models/fitgrid_plus_view_mode.dart';
@@ -139,6 +140,23 @@ class FitGridPlus extends StatefulWidget {
   /// Callback invoked whenever the structured UI filter expression changes.
   final void Function(List<dynamic>? filterExpression)? onFilterValueChanged;
 
+  /// Comprehensive lifecycle event callbacks (clicks, selection, focus, filter,
+  /// sort, grouping, paging, editing, validation, export, errors).
+  final FitGridPlusEvents? events;
+
+  /// Convenience shorthand for [FitGridPlusEvents.onRowClick].
+  final void Function(FitGridPlusRowClickEvent event)? onRowClick;
+
+  /// Convenience shorthand for [FitGridPlusEvents.onCellClick].
+  final void Function(FitGridPlusCellClickEvent event)? onCellClick;
+
+  /// Convenience shorthand for [FitGridPlusEvents.onSelectionChanged].
+  final void Function(FitGridPlusSelectionChangedEvent event)?
+      onSelectionChanged;
+
+  /// Convenience shorthand for [FitGridPlusEvents.onFilterChanged].
+  final void Function(FitGridPlusFilterChangedEvent event)? onFilterChanged;
+
   const FitGridPlus({
     super.key,
     required this.dataSource,
@@ -178,6 +196,11 @@ class FitGridPlus extends StatefulWidget {
     this.filterBuilderOptions,
     this.filterBuilderPopupOptions,
     this.onFilterValueChanged,
+    this.events,
+    this.onRowClick,
+    this.onCellClick,
+    this.onSelectionChanged,
+    this.onFilterChanged,
   });
 
   @override
@@ -200,6 +223,51 @@ class _FitGridPlusState extends State<FitGridPlus> {
   bool? _lastAllowUpdating;
   bool? _lastAllowDeleting;
   List<FitGridPlusColumn>? _lastColumns;
+
+  Set<int> _previousSelectedIndices = const <int>{};
+  int? _previousFocusRow;
+  String? _previousFocusCol;
+  bool _revertingFocus = false;
+  bool _contentReadyEmitted = false;
+  final Set<String> _notifiedInlinePreparedFields = {};
+
+  FitGridPlusEvents _effectiveEvents() {
+    final base = widget.events ?? const FitGridPlusEvents();
+    if (widget.onRowClick == null &&
+        widget.onCellClick == null &&
+        widget.onSelectionChanged == null &&
+        widget.onFilterChanged == null) {
+      return base;
+    }
+    return base.copyWith(
+      onRowClick: widget.onRowClick == null && base.onRowClick == null
+          ? null
+          : (e) {
+              base.onRowClick?.call(e);
+              widget.onRowClick?.call(e);
+            },
+      onCellClick: widget.onCellClick == null && base.onCellClick == null
+          ? null
+          : (e) {
+              base.onCellClick?.call(e);
+              widget.onCellClick?.call(e);
+            },
+      onSelectionChanged:
+          widget.onSelectionChanged == null && base.onSelectionChanged == null
+              ? null
+              : (e) {
+                  base.onSelectionChanged?.call(e);
+                  widget.onSelectionChanged?.call(e);
+                },
+      onFilterChanged:
+          widget.onFilterChanged == null && base.onFilterChanged == null
+              ? null
+              : (e) {
+                  base.onFilterChanged?.call(e);
+                  widget.onFilterChanged?.call(e);
+                },
+    );
+  }
 
   List<FitGridPlusColumn> get _effectiveColumns {
     if (_controller.columns.isNotEmpty) {
@@ -283,6 +351,7 @@ class _FitGridPlusState extends State<FitGridPlus> {
     if (widget.onFilterValueChanged != null) {
       _controller.setOnFilterValueChanged(widget.onFilterValueChanged);
     }
+    _controller.setEvents(_effectiveEvents());
     if (widget.initialFilterValue != null) {
       _controller.setFilterValue(widget.initialFilterValue, notify: false);
     }
@@ -340,13 +409,112 @@ class _FitGridPlusState extends State<FitGridPlus> {
       notify: false,
     );
 
+    _fitController.focus.addListener(_onFitFocusChanged);
     _controller.addListener(_onControllerStateChangedForAutoSave);
     _controller.addListener(_onControllerChangedForEditing);
     _controller.addListener(_onControllerChanged);
 
     _loadData();
+    if (!_isLoading) {
+      _scheduleContentReady();
+    }
     if (!isRemoteData) {
       widget.dataSource.addListener(_onDataSourceChanged);
+    }
+  }
+
+  void _scheduleContentReady() {
+    if (_contentReadyEmitted) return;
+    _contentReadyEmitted = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _controller.events.onContentReady?.call(
+        FitGridPlusContentReadyEvent(
+          totalRows: _controller.rows.length,
+          visibleRows: _controller.viewRows.length,
+          columns: List<FitGridPlusColumn>.unmodifiable(_effectiveColumns),
+        ),
+      );
+    });
+  }
+
+  void _onFitFocusChanged() {
+    if (!mounted || _revertingFocus) return;
+    final focus = _fitController.focus;
+    final nextRow = focus.rowIndex;
+    final nextCol = focus.columnId;
+    if (nextRow == _previousFocusRow && nextCol == _previousFocusCol) return;
+
+    final events = _controller.events;
+    final view = _fitController.data.view;
+    final rowData =
+        (nextRow != null && nextRow >= 0 && nextRow < view.length)
+            ? view[nextRow]
+            : null;
+    final colDef = _controller.columnByField(nextCol);
+
+    if (events.onFocusedCellChanging != null) {
+      final ev = FitGridPlusFocusedCellChangingEvent(
+        prevRowIndex: _previousFocusRow,
+        prevField: _previousFocusCol,
+        newRowIndex: nextRow,
+        newField: nextCol,
+        newColumn: colDef,
+        row: rowData,
+      );
+      events.onFocusedCellChanging!(ev);
+      if (ev.cancel) {
+        _revertFocus();
+        return;
+      }
+    }
+
+    final rowChanged = nextRow != _previousFocusRow;
+    if (rowChanged && events.onFocusedRowChanging != null) {
+      final ev = FitGridPlusFocusedRowChangingEvent(
+        prevRowIndex: _previousFocusRow,
+        newRowIndex: nextRow,
+        row: rowData,
+      );
+      events.onFocusedRowChanging!(ev);
+      if (ev.cancel) {
+        _revertFocus();
+        return;
+      }
+    }
+
+    _previousFocusRow = nextRow;
+    _previousFocusCol = nextCol;
+
+    events.onFocusedCellChanged?.call(
+      FitGridPlusFocusedCellChangedEvent(
+        rowIndex: nextRow,
+        field: nextCol,
+        column: colDef,
+        row: rowData,
+        value: (rowData != null && nextCol != null) ? rowData[nextCol] : null,
+      ),
+    );
+    if (rowChanged) {
+      events.onFocusedRowChanged?.call(
+        FitGridPlusFocusedRowChangedEvent(
+          rowIndex: nextRow,
+          row: rowData,
+        ),
+      );
+    }
+  }
+
+  void _revertFocus() {
+    _revertingFocus = true;
+    try {
+      if (_previousFocusRow != null && _previousFocusCol != null) {
+        _fitController.focus.moveTo(_previousFocusRow!, _previousFocusCol!);
+      } else {
+        _fitController.focus.clear();
+      }
+    } finally {
+      _revertingFocus = false;
     }
   }
 
@@ -483,11 +651,13 @@ class _FitGridPlusState extends State<FitGridPlus> {
     if (widget.onFilterValueChanged != oldWidget.onFilterValueChanged) {
       _controller.setOnFilterValueChanged(widget.onFilterValueChanged);
     }
+    _controller.setEvents(_effectiveEvents());
   }
 
   @override
   void dispose() {
     widget.dataSource.removeListener(_onDataSourceChanged);
+    _fitController.focus.removeListener(_onFitFocusChanged);
     _controller.removeListener(_onControllerStateChangedForAutoSave);
     _controller.removeListener(_onControllerChangedForEditing);
     _controller.removeListener(_onControllerChanged);
@@ -516,6 +686,9 @@ class _FitGridPlusState extends State<FitGridPlus> {
         _lastAllowUpdating != opts.allowUpdating ||
         _lastAllowDeleting != opts.allowDeleting ||
         columnsChanged) {
+      if (_lastEditingRowIndex != _controller.editingRowIndex) {
+        _notifiedInlinePreparedFields.clear();
+      }
       _lastEditMode = opts.mode;
       _lastEditingRowIndex = _controller.editingRowIndex;
       _lastActionPos = opts.actionColumnPosition;
@@ -605,7 +778,7 @@ class _FitGridPlusState extends State<FitGridPlus> {
                     onTap: () async {
                       final err = await _controller.saveEdit();
                       if (err != null && context.mounted) {
-                        _showValidationErrorsDialog(context);
+                        _showValidationErrorsDialog(context, fallbackMessage: err);
                       }
                     },
                     child: const Padding(
@@ -628,8 +801,8 @@ class _FitGridPlusState extends State<FitGridPlus> {
                   },
                   child: InkWell(
                     borderRadius: BorderRadius.circular(4),
-                    onTap: () {
-                      _controller.cancelEdit();
+                    onTap: () async {
+                      await _controller.cancelEditAsync();
                     },
                     child: const Padding(
                       padding: EdgeInsets.all(4),
@@ -734,15 +907,86 @@ class _FitGridPlusState extends State<FitGridPlus> {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
-        final val = _controller.draftRow?[col.field];
+        final draft = _controller.draftRow ?? <String, dynamic>{};
+        final val = draft[col.field];
         final error =
             _controller.validationErrors[col.field] ?? col.validate(val);
         final theme = Theme.of(context);
         final isDark = theme.brightness == Brightness.dark;
+        final events = _controller.events;
 
+        final prep = FitGridPlusEditorPreparingEvent(
+          row: draft,
+          rowIndex: _controller.editingRowIndex,
+          column: col,
+          field: col.field,
+          value: val,
+          isNewRow: _controller.isAddingRow,
+          mode: FitGridPlusEditMode.row,
+          editorOptions: col.editorOptions != null
+              ? Map<String, dynamic>.from(col.editorOptions!)
+              : null,
+          setValue: (newVal) => _controller.updateDraftValue(col.field, newVal),
+        );
+        events.onEditorPreparing?.call(prep);
+
+        if (_notifiedInlinePreparedFields.add(col.field) &&
+            events.onEditorPrepared != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            events.onEditorPrepared?.call(
+              FitGridPlusEditorPreparedEvent(
+                row: draft,
+                rowIndex: _controller.editingRowIndex,
+                column: col,
+                field: col.field,
+                mode: FitGridPlusEditMode.row,
+              ),
+            );
+          });
+        }
+
+        final isLocked = prep.disabled || prep.readOnly;
+        final effectiveOptions = prep.editorOptions ?? col.editorOptions;
         Widget editor;
 
-        if (col.editorBuilder != null) {
+        if (isLocked && prep.customEditor == null && col.customEditorBuilder == null) {
+          editor = Opacity(
+            opacity: prep.disabled ? 0.55 : 0.8,
+            child: Text(
+              col.formatDisplayValue(val),
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          );
+        } else if (prep.customEditor != null) {
+          editor = prep.customEditor!;
+        } else if (col.customEditorBuilder != null) {
+          final editorCtx = FitGridPlusEditorContext(
+            column: col,
+            value: val,
+            row: draft,
+            rowIndex: _controller.editingRowIndex,
+            mode: FitGridPlusEditMode.row,
+            isNewRow: _controller.isAddingRow,
+            readOnly: prep.readOnly,
+            disabled: prep.disabled,
+            errorText: error,
+            editorOptions: effectiveOptions,
+            onChanged: (newVal) {
+              if (!isLocked) {
+                _controller.updateDraftValue(col.field, newVal);
+              }
+            },
+            setFieldValue: (f, v) => _controller.updateDraftValue(f, v),
+            onCommit: () => _controller.saveEdit(),
+            onCancel: () => _controller.cancelEditAsync(),
+          );
+          editor = col.customEditorBuilder!(context, editorCtx);
+        } else if (col.editorBuilder != null) {
           final custom = col.editorBuilder!(
             context,
             val,
@@ -762,12 +1006,12 @@ class _FitGridPlusState extends State<FitGridPlus> {
         } else if (col.editorType == FitGridPlusEditorType.select ||
             col.type == FitGridPlusColumnType.select) {
           final rawOptions = <String>[];
-          if (col.selectOptions != null) {
-            rawOptions.addAll(col.selectOptions!);
-          } else if (col.editorOptions?['items'] is List) {
-            for (final item in col.editorOptions!['items'] as List) {
+          if (effectiveOptions?['items'] is List) {
+            for (final item in effectiveOptions!['items'] as List) {
               rawOptions.add(item.toString());
             }
+          } else if (col.selectOptions != null) {
+            rawOptions.addAll(col.selectOptions!);
           }
           final cleanOptions = <String>[];
           for (final opt in rawOptions) {
@@ -1030,8 +1274,16 @@ class _FitGridPlusState extends State<FitGridPlus> {
         : FitGridEditTrigger.programmatic;
   }
 
-  Future<void> _showValidationErrorsDialog(BuildContext context) async {
-    final errors = _controller.validationErrors;
+  Future<void> _showValidationErrorsDialog(
+    BuildContext context, {
+    String? fallbackMessage,
+  }) async {
+    final errors = <String, String>{
+      ..._controller.validationErrors,
+    };
+    if (errors.isEmpty && fallbackMessage != null && fallbackMessage.isNotEmpty) {
+      errors['Row'] = fallbackMessage;
+    }
     if (errors.isEmpty) return;
 
     final theme = Theme.of(context);
@@ -1201,6 +1453,7 @@ class _FitGridPlusState extends State<FitGridPlus> {
           _isLoading = false;
         });
         _restoreInitialSettingsIfNeeded();
+        _scheduleContentReady();
       }
       return;
     }
@@ -1215,6 +1468,7 @@ class _FitGridPlusState extends State<FitGridPlus> {
         _isLoading = false;
       });
       _restoreInitialSettingsIfNeeded();
+      _scheduleContentReady();
     }
   }
 
@@ -1486,22 +1740,43 @@ class _FitGridPlusState extends State<FitGridPlus> {
           : (widget.columnGroups ?? const <FitGridColumnGroup>[]),
       showFilterRow:
           !_controller.isPivotActive && _controller.showColumnFilterRow,
+      showFooter: !_controller.isPivotActive ||
+          (_controller.pivotConfig?.showRowTotals ?? true),
       showColumnMenu: true,
-      contextMenuBuilder: _controller.contextMenuConfig.enabled
+      contextMenuBuilder: (_controller.contextMenuConfig.enabled ||
+              _controller.events.onContextMenuPreparing != null)
           ? (context, target) {
               final row = target.row;
-              if (row == null) return target.defaultItems;
-              return FitGridPlusContextMenu.buildMenuItems(
-                context: context,
-                controller: _controller,
-                row: row,
-                rowIndex: target.rowIndex,
-                columnField: target.columnId,
-                cellValue: target.columnId != null
-                    ? row[target.columnId]
-                    : null,
-                defaultItems: target.defaultItems,
-              );
+              final baseItems = _controller.contextMenuConfig.enabled && row != null
+                  ? FitGridPlusContextMenu.buildMenuItems(
+                      context: context,
+                      controller: _controller,
+                      row: row,
+                      rowIndex: target.rowIndex,
+                      columnField: target.columnId,
+                      cellValue: target.columnId != null
+                          ? row[target.columnId]
+                          : null,
+                      defaultItems: target.defaultItems,
+                    )
+                  : List<PopupMenuEntry<void>>.from(target.defaultItems);
+
+              final onPrepareMenu = _controller.events.onContextMenuPreparing;
+              if (onPrepareMenu != null) {
+                final items = List<PopupMenuEntry<void>>.from(baseItems);
+                final ev = FitGridPlusContextMenuPreparingEvent(
+                  row: row,
+                  rowIndex: target.rowIndex >= 0 ? target.rowIndex : null,
+                  column: _controller.columnByField(target.columnId),
+                  field: target.columnId,
+                  target: FitGridPlusContextMenuTargetType.content,
+                  items: items,
+                );
+                onPrepareMenu(ev);
+                if (ev.cancel) return const <PopupMenuEntry<void>>[];
+                return ev.items;
+              }
+              return baseItems;
             }
           : null,
       columnMenuBuilder: (context, column, defaults) =>
@@ -1526,7 +1801,64 @@ class _FitGridPlusState extends State<FitGridPlus> {
       rowKey: _controller.isMasterDetailEnabled
           ? (row) => _controller.resolveRowKey(row)
           : null,
-      onRowDoubleTap: (row, rowIndex) {
+      onSelectionChanged: (selected) {
+        final prev = _previousSelectedIndices;
+        final next = Set<int>.unmodifiable(selected);
+        _previousSelectedIndices = next;
+        final onSel = _controller.events.onSelectionChanged;
+        if (onSel == null) return;
+        final view = _fitController.data.view;
+        List<Map<String, dynamic>> rowsFor(Iterable<int> indices) => [
+          for (final idx in indices)
+            if (idx >= 0 && idx < view.length) view[idx],
+        ];
+        final added = next.difference(prev);
+        final removed = prev.difference(next);
+        onSel(
+          FitGridPlusSelectionChangedEvent(
+            selectedRowIndices: next,
+            selectedRows: rowsFor(next),
+            currentSelectedRowIndices: Set<int>.unmodifiable(added),
+            currentDeselectedRowIndices: Set<int>.unmodifiable(removed),
+            currentSelectedRows: rowsFor(added),
+            currentDeselectedRows: rowsFor(removed),
+          ),
+        );
+      },
+      onCellTap: (row, rowIndex, columnId) {
+        final events = _controller.events;
+        final col = _controller.columnByField(columnId);
+        final cellEvent = FitGridPlusCellClickEvent(
+          row: row,
+          rowIndex: rowIndex,
+          column: col,
+          field: columnId,
+          value: row[columnId],
+        );
+        events.onCellClick?.call(cellEvent);
+        if (!cellEvent.handled && events.onRowClick != null) {
+          events.onRowClick!(
+            FitGridPlusRowClickEvent(row: row, rowIndex: rowIndex),
+          );
+        }
+      },
+      onCellDoubleTap: (row, rowIndex, columnId) {
+        final events = _controller.events;
+        final col = _controller.columnByField(columnId);
+        final cellEvent = FitGridPlusCellClickEvent(
+          row: row,
+          rowIndex: rowIndex,
+          column: col,
+          field: columnId,
+          value: row[columnId],
+        );
+        events.onCellDoubleClick?.call(cellEvent);
+        if (cellEvent.handled) return;
+
+        final rowEvent = FitGridPlusRowClickEvent(row: row, rowIndex: rowIndex);
+        events.onRowDoubleClick?.call(rowEvent);
+        if (rowEvent.handled) return;
+
         if (_controller.isPivotActive || isReadonly) return;
         if (widget.onRowDoubleTap != null) {
           widget.onRowDoubleTap!(row, rowIndex);
@@ -1539,6 +1871,125 @@ class _FitGridPlusState extends State<FitGridPlus> {
             _controller.startEdit(rowIndex);
           }
         }
+      },
+      onCellLongPress: (row, rowIndex, columnId) {
+        final events = _controller.events;
+        final col = _controller.columnByField(columnId);
+        final cellEvent = FitGridPlusCellClickEvent(
+          row: row,
+          rowIndex: rowIndex,
+          column: col,
+          field: columnId,
+          value: row[columnId],
+        );
+        events.onCellLongPress?.call(cellEvent);
+        if (!cellEvent.handled && events.onRowLongPress != null) {
+          events.onRowLongPress!(
+            FitGridPlusRowClickEvent(row: row, rowIndex: rowIndex),
+          );
+        }
+      },
+      onHeaderTap: (column, columnIndex) {
+        _controller.events.onHeaderClick?.call(
+          FitGridPlusHeaderClickEvent(
+            column: _controller.columnByField(column.id),
+            field: column.id,
+            columnIndex: columnIndex,
+          ),
+        );
+      },
+      onColumnResized: (columnId, width) {
+        _controller.events.onColumnResized?.call(
+          FitGridPlusColumnResizedEvent(
+            column: _controller.columnByField(columnId),
+            field: columnId,
+            width: width,
+          ),
+        );
+      },
+      onColumnReordered: (columnId, fromIndex, toIndex) {
+        _controller.events.onColumnMoved?.call(
+          FitGridPlusColumnMovedEvent(
+            column: _controller.columnByField(columnId),
+            field: columnId,
+            fromIndex: fromIndex,
+            toIndex: toIndex,
+          ),
+        );
+      },
+      onRowReorder: _controller.events.onRowReordered == null
+          ? null
+          : (from, to) {
+              final view = _fitController.data.view;
+              if (from < 0 ||
+                  from >= view.length ||
+                  to < 0 ||
+                  to >= view.length) {
+                return;
+              }
+              final movedRow = view[from];
+              final all = _fitController.data.rows;
+              _fitController.data.moveRow(
+                all.indexOf(view[from]),
+                all.indexOf(view[to]),
+              );
+              if (widget.dataSource is LocalFitGridPlusDataSource) {
+                (widget.dataSource as LocalFitGridPlusDataSource).setData(
+                  _fitController.data.rows,
+                );
+              }
+              _controller.events.onRowReordered?.call(
+                FitGridPlusRowReorderedEvent(
+                  fromIndex: from,
+                  toIndex: to,
+                  row: movedRow,
+                ),
+              );
+            },
+      onBeforeDetailToggle: (row, rowIndex, expanding) {
+        final events = _controller.events;
+        final key = _controller.resolveRowKey(row);
+        if (expanding && events.onRowExpanding != null) {
+          final ev = FitGridPlusRowExpansionEvent(
+            rowKey: key,
+            row: row,
+            rowIndex: rowIndex,
+          );
+          events.onRowExpanding!(ev);
+          return !ev.cancel;
+        }
+        if (!expanding && events.onRowCollapsing != null) {
+          final ev = FitGridPlusRowExpansionEvent(
+            rowKey: key,
+            row: row,
+            rowIndex: rowIndex,
+          );
+          events.onRowCollapsing!(ev);
+          return !ev.cancel;
+        }
+        return true;
+      },
+      onBeforeEditStart: (row, rowIndex, columnId) {
+        if (_controller.isPivotActive || isReadonly) return false;
+        final onStart = _controller.events.onEditingStart;
+        if (onStart == null) return true;
+        final ev = FitGridPlusEditingStartEvent(
+          row: row,
+          rowIndex: rowIndex,
+          column: _controller.columnByField(columnId),
+          field: columnId,
+          mode: _controller.editingOptions.mode,
+        );
+        onStart(ev);
+        return !ev.cancel;
+      },
+      onEditCanceled: (rowIndex, columnId) {
+        _controller.events.onEditCanceled?.call(
+          FitGridPlusEditCanceledEvent(
+            rowIndex: rowIndex,
+            isNewRow: false,
+          ),
+        );
       },
     );
 

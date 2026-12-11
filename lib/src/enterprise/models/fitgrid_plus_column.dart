@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/fitgrid_table.dart';
 import 'fitgrid_plus_editing_options.dart';
+import 'fitgrid_plus_events.dart';
 
 /// Data type of a FitGridPlus column.
 enum FitGridPlusColumnType {
@@ -20,6 +21,56 @@ enum FitGridPlusColumnType {
 
 /// Aggregate calculation type for column footers and group summaries.
 enum FitGridPlusAggregateType { none, sum, average, min, max, count }
+
+/// Context passed to [FitGridPlusColumn.customEditorBuilder] across cell, row,
+/// and modal form editing modes.
+class FitGridPlusEditorContext {
+  final FitGridPlusColumn column;
+  final dynamic value;
+  final Map<String, dynamic> row;
+  final int? rowIndex;
+  final FitGridPlusEditMode mode;
+  final bool isNewRow;
+  final bool readOnly;
+  final bool disabled;
+  final String? errorText;
+  final Map<String, dynamic>? editorOptions;
+
+  /// Updates the current column's edited value.
+  final void Function(dynamic newValue) onChanged;
+
+  /// Updates any field in the active draft row (e.g., resetting dependent fields).
+  final void Function(String field, dynamic newValue) setFieldValue;
+
+  /// Optional callback to commit immediately (for example inside single-cell editing).
+  final VoidCallback? onCommit;
+
+  /// Optional callback to cancel the active edit session.
+  final VoidCallback? onCancel;
+
+  const FitGridPlusEditorContext({
+    required this.column,
+    required this.value,
+    required this.row,
+    this.rowIndex,
+    required this.mode,
+    this.isNewRow = false,
+    this.readOnly = false,
+    this.disabled = false,
+    this.errorText,
+    this.editorOptions,
+    required this.onChanged,
+    required this.setFieldValue,
+    this.onCommit,
+    this.onCancel,
+  });
+}
+
+/// Builder signature for rich custom column editors receiving [FitGridPlusEditorContext].
+typedef FitGridPlusCustomEditorBuilder = Widget Function(
+  BuildContext context,
+  FitGridPlusEditorContext editorContext,
+);
 
 /// Represents a column in the [FitGridPlus].
 class FitGridPlusColumn {
@@ -66,6 +117,10 @@ class FitGridPlusColumn {
     ValueChanged<dynamic> onChanged,
   )? editorBuilder;
 
+  /// Rich custom editor builder receiving [FitGridPlusEditorContext] across
+  /// cell, row, and form editing modes.
+  final FitGridPlusCustomEditorBuilder? customEditorBuilder;
+
   final FitGridPlusAggregateType aggregateType;
   final String? numberFormat;
   final List<String>? selectOptions;
@@ -104,6 +159,7 @@ class FitGridPlusColumn {
     this.required = false,
     this.onChanged,
     this.editorBuilder,
+    this.customEditorBuilder,
     this.aggregateType = FitGridPlusAggregateType.none,
     this.numberFormat,
     this.selectOptions,
@@ -160,7 +216,33 @@ class FitGridPlusColumn {
   }
 
   /// Converts this [FitGridPlusColumn] into a [FitGridColumn] used by the underlying engine.
-  FitGridColumn<Map<String, dynamic>> toFitGridColumn() {
+  FitGridColumn<Map<String, dynamic>> toFitGridColumn({
+    FitGridPlusEditorPreparingEvent Function(
+      Map<String, dynamic> row,
+      int rowIndex,
+      FitGridPlusColumn column,
+      dynamic value,
+      void Function(dynamic value) setValue,
+    )? onPrepareCellEditor,
+    void Function(
+      Map<String, dynamic> row,
+      int rowIndex,
+      FitGridPlusColumn column,
+    )? onCellEditorPrepared,
+    void Function(
+      Map<String, dynamic> row,
+      int rowIndex,
+      FitGridPlusColumn column,
+      dynamic typedValue,
+    )? onCellCommit,
+    void Function(
+      Map<String, dynamic> row,
+      int rowIndex,
+      String field,
+      dynamic value,
+    )? onSetSiblingField,
+    String? Function()? getCellError,
+  }) {
     FitGridAlignment alignment = FitGridAlignment.start;
     if (type == FitGridPlusColumnType.number ||
         type == FitGridPlusColumnType.currency) {
@@ -254,181 +336,55 @@ class FitGridPlusColumn {
 
     FitGridEditor<Map<String, dynamic>>? editor;
     if (isEditable) {
-      FitGridEditorBuilder<Map<String, dynamic>>? effectiveBuilder =
-          editorBuilder != null
-              ? (context, session) => editorBuilder!(
-                    context,
-                    session.row[field] ?? session.initialText,
-                    (val) {
-                      session.commit(val?.toString() ?? '');
-                    },
+      final cellBox = _CellEditBox();
+      final needsHost = customEditorBuilder != null ||
+          editorBuilder != null ||
+          editorType == FitGridPlusEditorType.boolean ||
+          type == FitGridPlusColumnType.boolean ||
+          editorType == FitGridPlusEditorType.select ||
+          type == FitGridPlusColumnType.select ||
+          editorType == FitGridPlusEditorType.date ||
+          editorType == FitGridPlusEditorType.dateTime ||
+          type == FitGridPlusColumnType.date ||
+          type == FitGridPlusColumnType.datetime ||
+          onPrepareCellEditor != null ||
+          onCellEditorPrepared != null;
+
+      final FitGridEditorBuilder<Map<String, dynamic>>? effectiveBuilder =
+          needsHost
+              ? (context, session) => _FitGridPlusCellEditorHost(
+                    column: this,
+                    session: session,
+                    box: cellBox,
+                    onPrepareCellEditor: onPrepareCellEditor,
+                    onCellEditorPrepared: onCellEditorPrepared,
+                    onSetSiblingField: onSetSiblingField,
+                    getCellError: getCellError,
                   )
               : null;
-
-      if (effectiveBuilder == null) {
-        if (editorType == FitGridPlusEditorType.boolean ||
-            type == FitGridPlusColumnType.boolean) {
-          effectiveBuilder = (context, session) {
-            final raw = session.row[field];
-            final boolVal =
-                raw == true || raw?.toString().toLowerCase() == 'true';
-            return Center(
-              child: Checkbox(
-                value: boolVal,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: (v) {
-                  session.commit(v.toString());
-                },
-              ),
-            );
-          };
-        } else if (editorType == FitGridPlusEditorType.select ||
-            type == FitGridPlusColumnType.select) {
-          final options = <String>[];
-          if (selectOptions != null) {
-            options.addAll(selectOptions!);
-          } else if (editorOptions?['items'] is List) {
-            for (final item in editorOptions!['items'] as List) {
-              options.add(item.toString());
-            }
-          }
-
-          if (options.isNotEmpty) {
-            effectiveBuilder = (context, session) {
-              final currentStr =
-                  session.row[field]?.toString() ?? session.initialText;
-              final effectiveVal =
-                  options.contains(currentStr) ? currentStr : null;
-
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                alignment: Alignment.centerLeft,
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    isDense: true,
-                    isExpanded: true,
-                    value: effectiveVal,
-                    items: options
-                        .map(
-                          (opt) => DropdownMenuItem(
-                            value: opt,
-                            child: Text(
-                              opt,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      if (v != null) {
-                        session.commit(v);
-                      }
-                    },
-                  ),
-                ),
-              );
-            };
-          }
-        } else if (editorType == FitGridPlusEditorType.date ||
-            editorType == FitGridPlusEditorType.dateTime ||
-            type == FitGridPlusColumnType.date) {
-          final isDateTime = editorType == FitGridPlusEditorType.dateTime;
-          effectiveBuilder = (context, session) {
-            final currentVal = session.row[field];
-            String dateStr = '';
-            if (currentVal is DateTime) {
-              dateStr = isDateTime
-                  ? DateFormat('yyyy-MM-dd HH:mm').format(currentVal)
-                  : DateFormat('yyyy-MM-dd').format(currentVal);
-            } else if (currentVal != null && currentVal.toString().isNotEmpty) {
-              dateStr = currentVal.toString();
-            } else if (session.initialText.isNotEmpty) {
-              dateStr = session.initialText;
-            }
-
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              alignment: Alignment.centerLeft,
-              child: InkWell(
-                onTap: () async {
-                  DateTime initDate = DateTime.now();
-                  if (currentVal is DateTime) {
-                    initDate = currentVal;
-                  } else if (currentVal != null) {
-                    final p = DateTime.tryParse(currentVal.toString());
-                    if (p != null) initDate = p;
-                  }
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: initDate,
-                    firstDate: DateTime(1900),
-                    lastDate: DateTime(2100),
-                  );
-                  if (picked != null) {
-                    if (isDateTime) {
-                      if (!context.mounted) return;
-                      final pickedTime = await showTimePicker(
-                        context: context,
-                        initialTime: TimeOfDay.fromDateTime(initDate),
-                      );
-                      final dt = DateTime(
-                        picked.year,
-                        picked.month,
-                        picked.day,
-                        pickedTime?.hour ?? 0,
-                        pickedTime?.minute ?? 0,
-                      );
-                      final formatted =
-                          DateFormat('yyyy-MM-dd HH:mm').format(dt);
-                      session.commit(formatted);
-                    } else {
-                      final formatted = DateFormat('yyyy-MM-dd').format(picked);
-                      session.commit(formatted);
-                    }
-                  }
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      isDateTime
-                          ? Icons.access_time_outlined
-                          : Icons.calendar_today_outlined,
-                      size: 14,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        dateStr.isNotEmpty ? dateStr : 'Select',
-                        style: const TextStyle(fontSize: 12),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          };
-        }
-      }
 
       editor = FitGridEditor<Map<String, dynamic>>(
         initialText: (row) => row[field]?.toString() ?? '',
         validator: (validator != null || required)
-            ? (row, text) => validate(text)
+            ? (row, text) {
+                final val = cellBox.hasTypedValue
+                    ? cellBox.typedValue
+                    : _decodeTextValue(text);
+                return validate(val);
+              }
             : null,
         builder: effectiveBuilder,
         onCommit: (row, index, text) {
-          if (type == FitGridPlusColumnType.number ||
-              type == FitGridPlusColumnType.currency) {
-            row[field] =
-                num.tryParse(text.replaceAll(RegExp(r'[^0-9.-]'), '')) ?? text;
-          } else if (type == FitGridPlusColumnType.boolean) {
-            row[field] = text.toLowerCase() == 'true';
+          final typedVal = cellBox.hasTypedValue
+              ? cellBox.typedValue
+              : _decodeTextValue(text);
+          cellBox.clear();
+          if (onCellCommit != null) {
+            onCellCommit(row, index, this, typedVal);
           } else {
-            row[field] = text;
+            row[field] = typedVal;
+            onChanged?.call(row[field], row);
           }
-          onChanged?.call(row[field], row);
         },
       );
     }
@@ -568,6 +524,7 @@ class FitGridPlusColumn {
       dynamic value,
       ValueChanged<dynamic> onChanged,
     )? editorBuilder,
+    FitGridPlusCustomEditorBuilder? customEditorBuilder,
     FitGridPlusAggregateType? aggregateType,
     String? numberFormat,
     List<String>? selectOptions,
@@ -597,6 +554,7 @@ class FitGridPlusColumn {
       required: required ?? this.required,
       onChanged: onChanged ?? this.onChanged,
       editorBuilder: editorBuilder ?? this.editorBuilder,
+      customEditorBuilder: customEditorBuilder ?? this.customEditorBuilder,
       aggregateType: aggregateType ?? this.aggregateType,
       numberFormat: numberFormat ?? this.numberFormat,
       selectOptions: selectOptions ?? this.selectOptions,
@@ -624,7 +582,8 @@ class FitGridPlusColumn {
           numberFormat == other.numberFormat &&
           isSortable == other.isSortable &&
           isGroupable == other.isGroupable &&
-          isFilterable == other.isFilterable;
+          isFilterable == other.isFilterable &&
+          aggregateType == other.aggregateType;
 
   @override
   int get hashCode => Object.hash(
@@ -641,7 +600,18 @@ class FitGridPlusColumn {
         isSortable,
         isGroupable,
         isFilterable,
+        aggregateType,
       );
+
+  dynamic _decodeTextValue(String text) {
+    if (type == FitGridPlusColumnType.number ||
+        type == FitGridPlusColumnType.currency) {
+      return num.tryParse(text.replaceAll(RegExp(r'[^0-9.-]'), '')) ?? text;
+    } else if (type == FitGridPlusColumnType.boolean) {
+      return text.toLowerCase() == 'true';
+    }
+    return text;
+  }
 
   Map<String, dynamic> toJson() => {
         'field': field,
@@ -656,4 +626,401 @@ class FitGridPlusColumn {
         if (editorIndex != null) 'editorIndex': editorIndex,
         'aggregateType': aggregateType.name,
       };
+}
+
+class _CellEditBox {
+  bool hasTypedValue = false;
+  dynamic typedValue;
+
+  void setTyped(dynamic value) {
+    hasTypedValue = true;
+    typedValue = value;
+  }
+
+  void clear() {
+    hasTypedValue = false;
+    typedValue = null;
+  }
+}
+
+class _FitGridPlusCellEditorHost extends StatefulWidget {
+  final FitGridPlusColumn column;
+  final FitGridEditorSession<Map<String, dynamic>> session;
+  final _CellEditBox box;
+  final FitGridPlusEditorPreparingEvent Function(
+    Map<String, dynamic> row,
+    int rowIndex,
+    FitGridPlusColumn column,
+    dynamic value,
+    void Function(dynamic value) setValue,
+  )? onPrepareCellEditor;
+  final void Function(
+    Map<String, dynamic> row,
+    int rowIndex,
+    FitGridPlusColumn column,
+  )? onCellEditorPrepared;
+  final void Function(
+    Map<String, dynamic> row,
+    int rowIndex,
+    String field,
+    dynamic value,
+  )? onSetSiblingField;
+  final String? Function()? getCellError;
+
+  const _FitGridPlusCellEditorHost({
+    required this.column,
+    required this.session,
+    required this.box,
+    this.onPrepareCellEditor,
+    this.onCellEditorPrepared,
+    this.onSetSiblingField,
+    this.getCellError,
+  });
+
+  @override
+  State<_FitGridPlusCellEditorHost> createState() =>
+      _FitGridPlusCellEditorHostState();
+}
+
+class _FitGridPlusCellEditorHostState
+    extends State<_FitGridPlusCellEditorHost> {
+  dynamic _currentValue;
+  FitGridPlusEditorPreparingEvent? _prep;
+  bool _preparedNotified = false;
+  TextEditingController? _textController;
+  FocusNode? _textFocusNode;
+  bool _textClosing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentValue = widget.session.row[widget.column.field];
+    _prep = widget.onPrepareCellEditor?.call(
+      widget.session.row,
+      widget.session.rowIndex,
+      widget.column,
+      _currentValue,
+      _setTypedValue,
+    );
+
+    if (_prep?.cancel == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.session.cancel();
+      });
+      return;
+    }
+
+    if (_usesFallbackTextField) {
+      final initText =
+          _currentValue?.toString() ?? widget.session.initialText;
+      _textController = TextEditingController(text: initText);
+      _textController!.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: initText.length,
+      );
+      _textFocusNode = FocusNode(debugLabel: 'FitGridPlusCellTextEditor');
+      _textFocusNode!.addListener(_onTextFocusChanged);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _textFocusNode?.requestFocus();
+      });
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_preparedNotified) {
+        _preparedNotified = true;
+        widget.onCellEditorPrepared?.call(
+          widget.session.row,
+          widget.session.rowIndex,
+          widget.column,
+        );
+      }
+    });
+  }
+
+  bool get _usesFallbackTextField {
+    final prep = _prep;
+    if (prep != null && (prep.disabled || prep.readOnly || prep.customEditor != null)) {
+      return false;
+    }
+    if (widget.column.customEditorBuilder != null ||
+        widget.column.editorBuilder != null) {
+      return false;
+    }
+    final col = widget.column;
+    if (col.editorType == FitGridPlusEditorType.boolean ||
+        col.type == FitGridPlusColumnType.boolean ||
+        col.editorType == FitGridPlusEditorType.select ||
+        col.type == FitGridPlusColumnType.select ||
+        col.editorType == FitGridPlusEditorType.date ||
+        col.editorType == FitGridPlusEditorType.dateTime ||
+        col.type == FitGridPlusColumnType.date ||
+        col.type == FitGridPlusColumnType.datetime) {
+      return false;
+    }
+    return true;
+  }
+
+  void _setTypedValue(dynamic newVal) {
+    _currentValue = newVal;
+    widget.box.setTyped(newVal);
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _commitTypedValue(dynamic newVal) {
+    widget.box.setTyped(newVal);
+    widget.session.commit(newVal?.toString() ?? '');
+  }
+
+  void _onTextFocusChanged() {
+    if (_textFocusNode == null || _textFocusNode!.hasFocus || _textClosing) {
+      return;
+    }
+    _textClosing = true;
+    final text = _textController?.text ?? '';
+    final ok = widget.session.commit(text);
+    if (!ok && mounted) {
+      _textClosing = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _textFocusNode
+      ?..removeListener(_onTextFocusChanged)
+      ..dispose();
+    _textController?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prep = _prep;
+    if (prep != null && prep.cancel) {
+      return const SizedBox.shrink();
+    }
+    if (prep != null && (prep.disabled || prep.readOnly)) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        alignment: Alignment.centerLeft,
+        child: Opacity(
+          opacity: prep.disabled ? 0.55 : 0.8,
+          child: Text(
+            widget.column.formatDisplayValue(_currentValue),
+            style: const TextStyle(fontSize: 12),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      );
+    }
+    if (prep?.customEditor != null) {
+      return prep!.customEditor!;
+    }
+
+    final col = widget.column;
+    final effectiveOptions = prep?.editorOptions ?? col.editorOptions;
+
+    if (col.customEditorBuilder != null) {
+      final editorCtx = FitGridPlusEditorContext(
+        column: col,
+        value: _currentValue,
+        row: Map<String, dynamic>.from(widget.session.row)
+          ..[col.field] = _currentValue,
+        rowIndex: widget.session.rowIndex,
+        mode: FitGridPlusEditMode.cell,
+        isNewRow: false,
+        readOnly: prep?.readOnly ?? false,
+        disabled: prep?.disabled ?? false,
+        errorText: widget.getCellError?.call(),
+        editorOptions: effectiveOptions,
+        onChanged: _setTypedValue,
+        setFieldValue: (f, v) {
+          if (f == col.field) {
+            _setTypedValue(v);
+          } else {
+            widget.onSetSiblingField?.call(
+              widget.session.row,
+              widget.session.rowIndex,
+              f,
+              v,
+            );
+          }
+        },
+        onCommit: () => _commitTypedValue(_currentValue),
+        onCancel: widget.session.cancel,
+      );
+      return col.customEditorBuilder!(context, editorCtx);
+    }
+
+    if (col.editorBuilder != null) {
+      return col.editorBuilder!(
+        context,
+        _currentValue ?? widget.session.initialText,
+        (val) => _commitTypedValue(val),
+      );
+    }
+
+    if (col.editorType == FitGridPlusEditorType.boolean ||
+        col.type == FitGridPlusColumnType.boolean) {
+      final boolVal =
+          _currentValue == true || _currentValue?.toString().toLowerCase() == 'true';
+      return Center(
+        child: Checkbox(
+          value: boolVal,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          onChanged: (v) => _commitTypedValue(v ?? false),
+        ),
+      );
+    }
+
+    if (col.editorType == FitGridPlusEditorType.select ||
+        col.type == FitGridPlusColumnType.select) {
+      final options = <String>[];
+      if (effectiveOptions?['items'] is List) {
+        for (final item in effectiveOptions!['items'] as List) {
+          options.add(item.toString());
+        }
+      } else if (col.selectOptions != null) {
+        options.addAll(col.selectOptions!);
+      }
+
+      if (options.isNotEmpty) {
+        final currentStr = _currentValue?.toString() ?? widget.session.initialText;
+        final effectiveVal = options.contains(currentStr) ? currentStr : null;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          alignment: Alignment.centerLeft,
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              isDense: true,
+              isExpanded: true,
+              value: effectiveVal,
+              items: options
+                  .map(
+                    (opt) => DropdownMenuItem(
+                      value: opt,
+                      child: Text(opt, style: const TextStyle(fontSize: 12)),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) _commitTypedValue(v);
+              },
+            ),
+          ),
+        );
+      }
+    }
+
+    if (col.editorType == FitGridPlusEditorType.date ||
+        col.editorType == FitGridPlusEditorType.dateTime ||
+        col.type == FitGridPlusColumnType.date ||
+        col.type == FitGridPlusColumnType.datetime) {
+      final isDateTime = col.editorType == FitGridPlusEditorType.dateTime ||
+          col.type == FitGridPlusColumnType.datetime;
+      String dateStr = '';
+      if (_currentValue is DateTime) {
+        dateStr = isDateTime
+            ? DateFormat('yyyy-MM-dd HH:mm').format(_currentValue as DateTime)
+            : DateFormat('yyyy-MM-dd').format(_currentValue as DateTime);
+      } else if (_currentValue != null && _currentValue.toString().isNotEmpty) {
+        dateStr = _currentValue.toString();
+      } else if (widget.session.initialText.isNotEmpty) {
+        dateStr = widget.session.initialText;
+      }
+
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        alignment: Alignment.centerLeft,
+        child: InkWell(
+          onTap: () async {
+            DateTime initDate = DateTime.now();
+            if (_currentValue is DateTime) {
+              initDate = _currentValue as DateTime;
+            } else if (_currentValue != null) {
+              final p = DateTime.tryParse(_currentValue.toString());
+              if (p != null) initDate = p;
+            }
+            final picked = await showDatePicker(
+              context: context,
+              initialDate: initDate,
+              firstDate: DateTime(1900),
+              lastDate: DateTime(2100),
+            );
+            if (picked != null) {
+              if (isDateTime) {
+                if (!context.mounted) return;
+                final pickedTime = await showTimePicker(
+                  context: context,
+                  initialTime: TimeOfDay.fromDateTime(initDate),
+                );
+                final dt = DateTime(
+                  picked.year,
+                  picked.month,
+                  picked.day,
+                  pickedTime?.hour ?? 0,
+                  pickedTime?.minute ?? 0,
+                );
+                _commitTypedValue(DateFormat('yyyy-MM-dd HH:mm').format(dt));
+              } else {
+                _commitTypedValue(DateFormat('yyyy-MM-dd').format(picked));
+              }
+            }
+          },
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                isDateTime
+                    ? Icons.access_time_outlined
+                    : Icons.calendar_today_outlined,
+                size: 14,
+              ),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  dateStr.isNotEmpty ? dateStr : 'Select',
+                  style: const TextStyle(fontSize: 12),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Center(
+        child: TextField(
+          controller: _textController,
+          focusNode: _textFocusNode,
+          style: const TextStyle(fontSize: 12),
+          textAlign: (col.type == FitGridPlusColumnType.number ||
+                  col.type == FitGridPlusColumnType.currency)
+              ? TextAlign.end
+              : TextAlign.start,
+          keyboardType: (col.type == FitGridPlusColumnType.number ||
+                  col.type == FitGridPlusColumnType.currency)
+              ? const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                )
+              : null,
+          decoration: const InputDecoration(
+            isDense: true,
+            border: InputBorder.none,
+            contentPadding: EdgeInsets.zero,
+          ),
+          onSubmitted: (val) {
+            _textClosing = true;
+            final ok = widget.session.commit(val);
+            if (!ok && mounted) _textClosing = false;
+          },
+        ),
+      ),
+    );
+  }
 }

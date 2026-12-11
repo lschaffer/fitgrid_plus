@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controllers/fitgrid_plus_controller.dart';
 import '../models/fitgrid_plus_column.dart';
 import '../models/fitgrid_plus_editing_options.dart';
+import '../models/fitgrid_plus_events.dart';
 
 /// Modal popup form dialog for adding or editing rows in [FitGridPlus].
 ///
@@ -78,6 +79,7 @@ class FitGridPlusFormDialog extends StatefulWidget {
 class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
   final _formKey = GlobalKey<FormState>();
   final Map<String, TextEditingController> _textControllers = {};
+  final Set<String> _notifiedPreparedFields = {};
   bool _isSaving = false;
   String? _generalError;
 
@@ -531,12 +533,129 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
   ) {
     final value = draft[col.field];
     final errorText = widget.controller.validationErrors[col.field];
+    final events = widget.controller.events;
+
+    final prep = FitGridPlusEditorPreparingEvent(
+      row: draft,
+      rowIndex: widget.controller.editingRowIndex,
+      column: col,
+      field: col.field,
+      value: value,
+      isNewRow: widget.controller.isAddingRow,
+      mode: FitGridPlusEditMode.form,
+      editorOptions: col.editorOptions != null
+          ? Map<String, dynamic>.from(col.editorOptions!)
+          : null,
+      setValue: (newVal) {
+        widget.controller.updateDraftValue(col.field, newVal);
+        final tc = _textControllers[col.field];
+        if (tc != null) {
+          final nextStr = newVal?.toString() ?? '';
+          if (tc.text != nextStr) tc.text = nextStr;
+        }
+      },
+    );
+    events.onEditorPreparing?.call(prep);
+
+    if (_notifiedPreparedFields.add(col.field) &&
+        events.onEditorPrepared != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        events.onEditorPrepared?.call(
+          FitGridPlusEditorPreparedEvent(
+            row: draft,
+            rowIndex: widget.controller.editingRowIndex,
+            column: col,
+            field: col.field,
+            mode: FitGridPlusEditMode.form,
+          ),
+        );
+      });
+    }
+
+    final isLocked = prep.disabled || prep.readOnly;
+    final effectiveOptions = prep.editorOptions ?? col.editorOptions;
+
+    if (prep.customEditor != null) {
+      return prep.customEditor!;
+    }
+
+    if (col.customEditorBuilder != null) {
+      final editorCtx = FitGridPlusEditorContext(
+        column: col,
+        value: value,
+        row: draft,
+        rowIndex: widget.controller.editingRowIndex,
+        mode: FitGridPlusEditMode.form,
+        isNewRow: widget.controller.isAddingRow,
+        readOnly: prep.readOnly,
+        disabled: prep.disabled,
+        errorText: errorText,
+        editorOptions: effectiveOptions,
+        onChanged: (newVal) {
+          if (!isLocked) {
+            widget.controller.updateDraftValue(col.field, newVal);
+          }
+        },
+        setFieldValue: (f, v) {
+          widget.controller.updateDraftValue(f, v);
+          final tc = _textControllers[f];
+          if (tc != null) {
+            final nextStr = v?.toString() ?? '';
+            if (tc.text != nextStr) tc.text = nextStr;
+          }
+        },
+        onCommit: _onSave,
+        onCancel: _onCancel,
+      );
+      return col.customEditorBuilder!(context, editorCtx);
+    }
 
     if (col.editorBuilder != null) {
-      return col.editorBuilder!(
+      final theme = Theme.of(context);
+      final customWidget = col.editorBuilder!(
         context,
         value,
-        (newVal) => widget.controller.updateDraftValue(col.field, newVal),
+        (newVal) {
+          if (!isLocked) {
+            widget.controller.updateDraftValue(col.field, newVal);
+          }
+        },
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              col.title,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          AbsorbPointer(
+            absorbing: isLocked,
+            child: Opacity(
+              opacity: prep.disabled ? 0.55 : 1.0,
+              child: customWidget,
+            ),
+          ),
+          if (errorText != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 4),
+              child: Text(
+                errorText,
+                style: TextStyle(
+                  color: theme.colorScheme.error,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+        ],
       );
     }
 
@@ -544,23 +663,69 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
 
     switch (editorType) {
       case FitGridPlusEditorType.boolean:
-        return _buildBooleanField(context, col, value, errorText);
+        return _buildBooleanField(
+          context,
+          col,
+          value,
+          errorText,
+          readOnly: isLocked,
+          disabled: prep.disabled,
+        );
 
       case FitGridPlusEditorType.select:
-        return _buildSelectField(context, col, value, errorText);
+        return _buildSelectField(
+          context,
+          col,
+          value,
+          errorText,
+          readOnly: isLocked,
+          disabled: prep.disabled,
+          optionsOverride: effectiveOptions,
+        );
 
       case FitGridPlusEditorType.date:
       case FitGridPlusEditorType.dateTime:
-        return _buildDateField(context, col, value, errorText);
+        return _buildDateField(
+          context,
+          col,
+          value,
+          errorText,
+          readOnly: isLocked,
+          disabled: prep.disabled,
+        );
 
       case FitGridPlusEditorType.currency:
-        return _buildCurrencyField(context, col, value, errorText);
+        return _buildCurrencyField(
+          context,
+          col,
+          value,
+          errorText,
+          readOnly: isLocked,
+          disabled: prep.disabled,
+          optionsOverride: effectiveOptions,
+        );
 
       case FitGridPlusEditorType.number:
-        return _buildNumberField(context, col, value, errorText);
+        return _buildNumberField(
+          context,
+          col,
+          value,
+          errorText,
+          readOnly: isLocked,
+          disabled: prep.disabled,
+          optionsOverride: effectiveOptions,
+        );
 
       case FitGridPlusEditorType.text:
-        return _buildTextField(context, col, value, errorText);
+        return _buildTextField(
+          context,
+          col,
+          value,
+          errorText,
+          readOnly: isLocked,
+          disabled: prep.disabled,
+          optionsOverride: effectiveOptions,
+        );
     }
   }
 
@@ -568,19 +733,25 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
     BuildContext context,
     FitGridPlusColumn col,
     dynamic value,
-    String? errorText,
-  ) {
+    String? errorText, {
+    bool readOnly = false,
+    bool disabled = false,
+    Map<String, dynamic>? optionsOverride,
+  }) {
     final controller = _textControllers[col.field]!;
-    final placeholder = col.editorOptions?['placeholder'] as String?;
+    final placeholder =
+        (optionsOverride ?? col.editorOptions)?['placeholder'] as String?;
 
     return TextFormField(
       controller: controller,
+      enabled: !disabled,
+      readOnly: readOnly,
       decoration: InputDecoration(
         labelText: col.title,
         hintText: placeholder,
         border: const OutlineInputBorder(),
         errorText: errorText,
-        suffixIcon: controller.text.isNotEmpty
+        suffixIcon: !readOnly && !disabled && controller.text.isNotEmpty
             ? IconButton(
                 icon: const Icon(Icons.clear, size: 18),
                 onPressed: () {
@@ -601,13 +772,19 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
     BuildContext context,
     FitGridPlusColumn col,
     dynamic value,
-    String? errorText,
-  ) {
+    String? errorText, {
+    bool readOnly = false,
+    bool disabled = false,
+    Map<String, dynamic>? optionsOverride,
+  }) {
     final controller = _textControllers[col.field]!;
-    final placeholder = col.editorOptions?['placeholder'] as String?;
+    final placeholder =
+        (optionsOverride ?? col.editorOptions)?['placeholder'] as String?;
 
     return TextFormField(
       controller: controller,
+      enabled: !disabled,
+      readOnly: readOnly,
       keyboardType: const TextInputType.numberWithOptions(
         decimal: true,
         signed: true,
@@ -635,13 +812,19 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
     BuildContext context,
     FitGridPlusColumn col,
     dynamic value,
-    String? errorText,
-  ) {
+    String? errorText, {
+    bool readOnly = false,
+    bool disabled = false,
+    Map<String, dynamic>? optionsOverride,
+  }) {
     final controller = _textControllers[col.field]!;
-    final prefix = col.editorOptions?['prefix'] as String? ?? '\$ ';
+    final prefix =
+        (optionsOverride ?? col.editorOptions)?['prefix'] as String? ?? '\$ ';
 
     return TextFormField(
       controller: controller,
+      enabled: !disabled,
+      readOnly: readOnly,
       keyboardType: const TextInputType.numberWithOptions(
         decimal: true,
         signed: true,
@@ -669,15 +852,20 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
     BuildContext context,
     FitGridPlusColumn col,
     dynamic value,
-    String? errorText,
-  ) {
+    String? errorText, {
+    bool readOnly = false,
+    bool disabled = false,
+  }) {
     final controller = _textControllers[col.field]!;
     final isDateTime = col.editorType == FitGridPlusEditorType.dateTime;
 
     return TextFormField(
       controller: controller,
+      enabled: !disabled,
       readOnly: true,
-      onTap: () => _pickDate(context, col, controller),
+      onTap: (readOnly || disabled)
+          ? null
+          : () => _pickDate(context, col, controller),
       decoration: InputDecoration(
         labelText: col.title,
         border: const OutlineInputBorder(),
@@ -685,7 +873,7 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (controller.text.isNotEmpty)
+            if (!readOnly && !disabled && controller.text.isNotEmpty)
               IconButton(
                 visualDensity: VisualDensity.compact,
                 padding: const EdgeInsets.all(4),
@@ -708,7 +896,9 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
                 size: 18,
               ),
               tooltip: isDateTime ? 'Select Date & Time' : 'Select Date',
-              onPressed: () => _pickDate(context, col, controller),
+              onPressed: (readOnly || disabled)
+                  ? null
+                  : () => _pickDate(context, col, controller),
             ),
             const SizedBox(width: 4),
           ],
@@ -768,8 +958,10 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
     BuildContext context,
     FitGridPlusColumn col,
     dynamic value,
-    String? errorText,
-  ) {
+    String? errorText, {
+    bool readOnly = false,
+    bool disabled = false,
+  }) {
     final boolVal = value == true || value.toString().toLowerCase() == 'true';
     final theme = Theme.of(context);
 
@@ -793,10 +985,12 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
                 dense: true,
                 title: Text(col.title),
                 value: boolVal,
-                onChanged: (val) {
-                  state.didChange(val);
-                  widget.controller.updateDraftValue(col.field, val);
-                },
+                onChanged: (readOnly || disabled)
+                    ? null
+                    : (val) {
+                        state.didChange(val);
+                        widget.controller.updateDraftValue(col.field, val);
+                      },
               ),
             ),
             if (state.hasError || errorText != null)
@@ -820,15 +1014,19 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
     BuildContext context,
     FitGridPlusColumn col,
     dynamic value,
-    String? errorText,
-  ) {
+    String? errorText, {
+    bool readOnly = false,
+    bool disabled = false,
+    Map<String, dynamic>? optionsOverride,
+  }) {
+    final optsMap = optionsOverride ?? col.editorOptions;
     final options = <String>[];
-    if (col.selectOptions != null) {
-      options.addAll(col.selectOptions!);
-    } else if (col.editorOptions?['items'] is List) {
-      for (final item in col.editorOptions!['items'] as List) {
+    if (optsMap?['items'] is List) {
+      for (final item in optsMap!['items'] as List) {
         options.add(item.toString());
       }
+    } else if (col.selectOptions != null) {
+      options.addAll(col.selectOptions!);
     }
 
     final strVal = value?.toString();
@@ -855,9 +1053,11 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
             ),
           )
           .toList(),
-      onChanged: (val) {
-        widget.controller.updateDraftValue(col.field, val);
-      },
+      onChanged: (readOnly || disabled)
+          ? null
+          : (val) {
+              widget.controller.updateDraftValue(col.field, val);
+            },
       validator: col.validator != null ? (v) => col.validator!(v) : null,
     );
   }
@@ -879,6 +1079,10 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
           _isSaving = false;
           _generalError = err;
         });
+      } else if (widget.controller.lastSaveWasCanceled) {
+        setState(() {
+          _isSaving = false;
+        });
       } else {
         Navigator.of(context).pop(true);
       }
@@ -891,8 +1095,11 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
     }
   }
 
-  void _onCancel() {
-    widget.controller.cancelEdit();
-    Navigator.of(context).pop(false);
+  Future<void> _onCancel() async {
+    final canceled = await widget.controller.cancelEditAsync();
+    if (!mounted) return;
+    if (canceled) {
+      Navigator.of(context).pop(false);
+    }
   }
 }

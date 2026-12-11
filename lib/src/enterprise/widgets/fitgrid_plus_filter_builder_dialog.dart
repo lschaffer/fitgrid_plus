@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controllers/fitgrid_plus_controller.dart';
 import '../models/fitgrid_plus_column.dart';
+import '../models/fitgrid_plus_events.dart';
 import '../models/fitgrid_plus_filter_builder_options.dart';
 import '../models/fitgrid_plus_filter_expression.dart';
 
@@ -1344,7 +1345,10 @@ class _FitGridPlusFilterBuilderDialogState
       customOperations: widget.builderOptions.customOperations,
     );
     final expr = normalized?.toExpression();
-    widget.controller.setFilterValue(expr);
+    widget.controller.setFilterValue(
+      expr,
+      source: FitGridPlusFilterSource.filterBuilder,
+    );
     Navigator.of(context).pop(expr);
   }
 

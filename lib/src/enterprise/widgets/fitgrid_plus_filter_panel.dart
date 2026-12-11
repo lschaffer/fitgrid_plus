@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../controllers/fitgrid_plus_controller.dart';
+import '../models/fitgrid_plus_events.dart';
 import '../theme/fitgrid_plus_theme.dart';
 
 /// Bottom Filter Panel displaying the active filter expression, enable/disable
@@ -63,8 +64,10 @@ class FitGridPlusFilterPanel extends StatelessWidget {
                     value: isEnabled,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     visualDensity: VisualDensity.compact,
-                    onChanged: (v) =>
-                        controller.setFilterEnabled(v ?? true),
+                    onChanged: (v) => controller.setFilterEnabled(
+                      v ?? true,
+                      source: FitGridPlusFilterSource.filterPanel,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -130,7 +133,10 @@ class FitGridPlusFilterPanel extends StatelessWidget {
                     ),
                     minimumSize: const Size(0, 28),
                   ),
-                  onPressed: () => controller.clearFilter('builder'),
+                  onPressed: () => controller.clearFilter(
+                    'builder',
+                    FitGridPlusFilterSource.filterPanel,
+                  ),
                   child: Text(
                     panelOptions.clearFilterText,
                     style: const TextStyle(fontSize: 12.5),

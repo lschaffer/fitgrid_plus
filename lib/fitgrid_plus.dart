@@ -26,6 +26,7 @@ export 'src/enterprise/models/fitgrid_plus_data_auditor.dart';
 export 'src/enterprise/models/fitgrid_plus_data_source.dart';
 export 'src/enterprise/models/fitgrid_plus_dynamic_datasource.dart';
 export 'src/enterprise/models/fitgrid_plus_editing_options.dart';
+export 'src/enterprise/models/fitgrid_plus_events.dart';
 export 'src/enterprise/models/fitgrid_plus_filter_builder_options.dart';
 export 'src/enterprise/models/fitgrid_plus_filter_expression.dart';
 export 'src/enterprise/models/fitgrid_plus_master_detail.dart';

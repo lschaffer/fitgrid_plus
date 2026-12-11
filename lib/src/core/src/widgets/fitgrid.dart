@@ -156,6 +156,11 @@ class FitGrid<T> extends StatefulWidget {
     this.onRowLongPress,
     this.onCellLongPress,
     this.onColumnResized,
+    this.onColumnReordered,
+    this.onHeaderTap,
+    this.onBeforeDetailToggle,
+    this.onBeforeEditStart,
+    this.onEditCanceled,
     this.focusNode,
     super.key,
   }) : assert(
@@ -525,6 +530,23 @@ class FitGrid<T> extends StatefulWidget {
   /// For saving widths across sessions, [FitGridController.savedState] already
   /// carries them; this is for reacting to a resize as it happens.
   final void Function(String columnId, double? width)? onColumnResized;
+
+  /// Called when a column header drag reorders a column.
+  final void Function(String columnId, int fromIndex, int toIndex)?
+      onColumnReordered;
+
+  /// Called when a column header cell is tapped.
+  final void Function(FitGridColumn<T> column, int columnIndex)? onHeaderTap;
+
+  /// Called before toggling a row's detail panel. Returning `false` cancels.
+  final bool Function(T row, int rowIndex, bool expanding)?
+      onBeforeDetailToggle;
+
+  /// Called before entering edit mode on a cell. Returning `false` cancels.
+  final bool Function(T row, int rowIndex, String columnId)? onBeforeEditStart;
+
+  /// Called after an open cell editor is canceled without committing.
+  final void Function(int rowIndex, String columnId)? onEditCanceled;
 
   /// The node the grid focuses. Supply one to move focus into the grid from
   /// elsewhere; otherwise it keeps its own.
@@ -1197,6 +1219,7 @@ class _FitGridState<T> extends State<FitGrid<T>> {
       children: [
         if (widget.showHeader)
           ListenableBuilder(
+            key: const ValueKey<String>('__fitgrid_header__'),
             listenable: _horizontalController,
             builder: (context, _) => FitGridHeader<T>(
               columns: columns,
@@ -1207,6 +1230,7 @@ class _FitGridState<T> extends State<FitGrid<T>> {
                   : 0.0,
               sortKeys: controller.data.sortKeys,
               onSort: _sort,
+              onHeaderTap: widget.onHeaderTap,
               onResize: widget.resizableColumns
                   ? controller.columns.setWidth
                   : null,
@@ -1220,7 +1244,17 @@ class _FitGridState<T> extends State<FitGrid<T>> {
                     }
                   : null,
               onReorder: widget.reorderableColumns
-                  ? controller.moveColumnBefore
+                  ? (movedId, targetId) {
+                      final cols = controller.columns.columns;
+                      final fromIdx = cols.indexWhere((c) => c.id == movedId);
+                      controller.moveColumnBefore(movedId, targetId);
+                      final toIdx = controller.columns.columns.indexWhere(
+                        (c) => c.id == movedId,
+                      );
+                      if (fromIdx != -1 && toIdx != -1 && fromIdx != toIdx) {
+                        widget.onColumnReordered?.call(movedId, fromIdx, toIdx);
+                      }
+                    }
                   : null,
               onColumnMenu: widget.showColumnMenu
                   ? (id, anchor) => _openColumnMenu(anchor, id)
@@ -1231,6 +1265,7 @@ class _FitGridState<T> extends State<FitGrid<T>> {
           ),
         if (showsFilterRow)
           ListenableBuilder(
+            key: const ValueKey<String>('__fitgrid_filter_row__'),
             listenable: _horizontalController,
             builder: (context, _) => FitGridFilterRow<T>(
               columns: columns,
@@ -1248,9 +1283,13 @@ class _FitGridState<T> extends State<FitGrid<T>> {
               ),
             ),
           ),
-        Expanded(child: hoverable),
+        Expanded(
+          key: const ValueKey<String>('__fitgrid_body__'),
+          child: hoverable,
+        ),
         if (widget.showFooter && columns.any((c) => c.aggregate != null))
           ListenableBuilder(
+            key: const ValueKey<String>('__fitgrid_footer__'),
             listenable: _horizontalController,
             builder: (context, _) => FitGridFooter<T>(
               columns: columns,
@@ -1263,8 +1302,12 @@ class _FitGridState<T> extends State<FitGrid<T>> {
             ),
           ),
         if (widget.paginated)
-          widget.pagerBuilder?.call(context, controller.pagination) ??
-              FitGridPager(pagination: controller.pagination, theme: theme),
+          KeyedSubtree(
+            key: const ValueKey<String>('__fitgrid_pager__'),
+            child:
+                widget.pagerBuilder?.call(context, controller.pagination) ??
+                FitGridPager(pagination: controller.pagination, theme: theme),
+          ),
       ],
     );
 
@@ -2097,7 +2140,13 @@ class _FitGridState<T> extends State<FitGrid<T>> {
     // The chevron opens and closes the row's panel, and does nothing else: it
     // is a control, like the checkbox, not a cell.
     if (column.id == FitGrid.detailColumnId) {
-      _controller.details.toggle(_detailKey(row));
+      final key = _detailKey(row);
+      final expanding = !_controller.details.isExpanded(key);
+      if (widget.onBeforeDetailToggle != null &&
+          !widget.onBeforeDetailToggle!(row, globalRow, expanding)) {
+        return;
+      }
+      _controller.details.toggle(key);
       return;
     }
 
@@ -3109,7 +3158,7 @@ class _FitGridState<T> extends State<FitGrid<T>> {
       enabled: _gridHasKeyboard,
       onInvoke: (_) {
         if (_controller.editing.isEditing) {
-          _controller.editing.cancel();
+          _cancelCellEdit();
         } else if (_controller.range.isMultiCell) {
           final range = _controller.range.range!;
           _controller.range.select(range.anchorRow, range.anchorColumnId);
@@ -3312,11 +3361,19 @@ class _FitGridState<T> extends State<FitGrid<T>> {
     }
     if (column.id == FitGrid.detailColumnId) {
       final row = rows.rowAt(localRow);
-      if (row != null) _controller.details.toggle(_detailKey(row));
+      if (row != null) {
+        final key = _detailKey(row);
+        final expanding = !_controller.details.isExpanded(key);
+        if (widget.onBeforeDetailToggle != null &&
+            !widget.onBeforeDetailToggle!(row, globalRow, expanding)) {
+          return;
+        }
+        _controller.details.toggle(key);
+      }
       return;
     }
     if (column.isEditable) {
-      _controller.editing.begin(globalRow, column.id);
+      _tryBeginEdit(globalRow, column.id);
       return;
     }
     final row = rows.rowAt(localRow);
@@ -3722,7 +3779,7 @@ class _FitGridState<T> extends State<FitGrid<T>> {
       rowIndex: globalRow,
       initialText: editor.initialText?.call(row) ?? column.value(row),
       commit: (value) => _commitEdit(column, editor, row, globalRow, value),
-      cancel: controller.editing.cancel,
+      cancel: _cancelCellEdit,
     );
 
     return FitGridCell(
@@ -3790,6 +3847,25 @@ class _FitGridState<T> extends State<FitGrid<T>> {
     _controller.history.record(changes);
   }
 
+  void _tryBeginEdit(int globalRow, String columnId) {
+    final row = _rowForGlobalIndex(globalRow);
+    if (row != null &&
+        widget.onBeforeEditStart != null &&
+        !widget.onBeforeEditStart!(row, globalRow, columnId)) {
+      return;
+    }
+    _controller.editing.begin(globalRow, columnId);
+  }
+
+  void _cancelCellEdit() {
+    final rowIndex = _controller.editing.rowIndex;
+    final columnId = _controller.editing.columnId;
+    _controller.editing.cancel();
+    if (rowIndex != null && columnId != null) {
+      widget.onEditCanceled?.call(rowIndex, columnId);
+    }
+  }
+
   /// Tab: the next editable column on this row, then the first editable column
   /// of the next row. Stops at the end of the page rather than paging on, which
   /// would move the ground under the user mid-edit.
@@ -3801,14 +3877,14 @@ class _FitGridState<T> extends State<FitGrid<T>> {
   ) {
     for (var i = fromColumn + 1; i < columns.length; i++) {
       if (columns[i].isEditable) {
-        return _controller.editing.begin(globalRow, columns[i].id);
+        return _tryBeginEdit(globalRow, columns[i].id);
       }
     }
     final nextLocal = globalRow - rows.offset + 1;
     if (nextLocal >= rows.length) return;
     for (final column in columns) {
       if (column.isEditable) {
-        return _controller.editing.begin(
+        return _tryBeginEdit(
           rows.globalIndex(nextLocal),
           column.id,
         );
@@ -3837,7 +3913,7 @@ class _FitGridState<T> extends State<FitGrid<T>> {
     }
 
     if (!target.isEditable) return;
-    editing.begin(globalRow, target.id);
+    _tryBeginEdit(globalRow, target.id);
   }
 
   // ---------------------------------------------------------------- paging

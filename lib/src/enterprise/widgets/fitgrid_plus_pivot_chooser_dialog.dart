@@ -125,7 +125,7 @@ class _FitGridPlusPivotChooserDialogState
       _rowFieldIds = List<String>.from(active.rowFieldIds);
       _columnFieldIds = List<String>.from(active.columnFieldIds);
       _values = List<FitGridPlusPivotValueField>.from(active.values);
-      _showColumnTotals = active.showColumnTotals;
+      _showColumnTotals = active.showColumnTotals || active.showRowTotals;
       _showChart = active.showChart;
       _chartType = active.chartType;
       _groupByRows = active.groupByRows;
@@ -319,6 +319,7 @@ class _FitGridPlusPivotChooserDialogState
       columnFieldIds: _columnFieldIds,
       values: _values,
       showColumnTotals: _showColumnTotals,
+      showRowTotals: _showColumnTotals,
       showChart: _showChart,
       chartType: _chartType,
       groupByRows: _groupByRows,
