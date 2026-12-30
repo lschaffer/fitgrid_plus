@@ -116,7 +116,8 @@ class FitGridFilterState<T> extends ChangeNotifier {
 
   bool get isEmpty =>
       _query.isEmpty &&
-      (!_columnFiltersEnabled || (_columnFilters.isEmpty && _filters.isEmpty)) &&
+      (!_columnFiltersEnabled ||
+          (_columnFilters.isEmpty && _filters.isEmpty)) &&
       _expressionPredicate == null &&
       _dataSourcePredicate == null;
 

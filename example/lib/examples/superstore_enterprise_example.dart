@@ -1,4 +1,5 @@
 import '../utils/source_launcher.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
 
@@ -40,7 +41,10 @@ class _SuperstoreEnterpriseExamplePageState
     final columns = SampleSalesData.superstoreColumns;
     final rows = SampleSalesData.generateSuperstore1000(count: 1000);
 
-    _dataSource = LocalFitGridPlusDataSource(columns: columns, initialData: rows);
+    _dataSource = LocalFitGridPlusDataSource(
+      columns: columns,
+      initialData: rows,
+    );
     _updateEditingOptions();
 
     // Default grouping: Region -> Category
@@ -61,7 +65,9 @@ class _SuperstoreEnterpriseExamplePageState
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Record ${row['OrderID'] ?? ''} saved successfully!'),
+                content: Text(
+                  'Record ${row['OrderID'] ?? ''} saved successfully!',
+                ),
                 backgroundColor: Colors.green.shade700,
                 behavior: SnackBarBehavior.floating,
                 duration: const Duration(seconds: 2),
@@ -143,15 +149,24 @@ class _SuperstoreEnterpriseExamplePageState
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.table_chart_rounded, color: theme.colorScheme.primary, size: 22),
+                      Icon(
+                        Icons.table_chart_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 22,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Superstore Enterprise Grid',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: theme.colorScheme.primaryContainer,
                           borderRadius: BorderRadius.circular(12),
@@ -199,12 +214,18 @@ class _SuperstoreEnterpriseExamplePageState
                     onTap: () {
                       setState(() {
                         _isPagingEnabled = !_isPagingEnabled;
-                        _controller.setPagination(_isPagingEnabled, pageSize: 25);
+                        _controller.setPagination(
+                          _isPagingEnabled,
+                          pageSize: 25,
+                        );
                       });
                     },
                     borderRadius: BorderRadius.circular(6),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -213,16 +234,23 @@ class _SuperstoreEnterpriseExamplePageState
                             onChanged: (val) {
                               setState(() {
                                 _isPagingEnabled = val ?? false;
-                                _controller.setPagination(_isPagingEnabled, pageSize: 25);
+                                _controller.setPagination(
+                                  _isPagingEnabled,
+                                  pageSize: 25,
+                                );
                               });
                             },
-                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
                             visualDensity: VisualDensity.compact,
                           ),
                           const SizedBox(width: 4),
                           const Text(
                             'Paging (25)',
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ],
                       ),
@@ -271,4 +299,3 @@ class _SuperstoreEnterpriseExamplePageState
     );
   }
 }
-

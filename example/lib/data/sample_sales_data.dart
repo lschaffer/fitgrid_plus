@@ -22,9 +22,27 @@ class SampleSalesData {
   ];
 
   static const Map<String, List<String>> subcategoriesByCategory = {
-    'Technology': ['Accessories', 'Laptops & PCs', 'Enterprise Servers', 'Mobile Phones', 'Wireless Headsets'],
-    'Furniture': ['Ergonomic Chairs', 'Standing Desks', 'Bookcases', 'Conference Tables', 'Lamps'],
-    'Office Supplies': ['Desk Organizers', 'Paper & Binders', 'Storage Boxes', 'Pens & Markers', 'Labels'],
+    'Technology': [
+      'Accessories',
+      'Laptops & PCs',
+      'Enterprise Servers',
+      'Mobile Phones',
+      'Wireless Headsets',
+    ],
+    'Furniture': [
+      'Ergonomic Chairs',
+      'Standing Desks',
+      'Bookcases',
+      'Conference Tables',
+      'Lamps',
+    ],
+    'Office Supplies': [
+      'Desk Organizers',
+      'Paper & Binders',
+      'Storage Boxes',
+      'Pens & Markers',
+      'Labels',
+    ],
   };
 
   static const List<String> segments = [
@@ -159,9 +177,13 @@ class SampleSalesData {
       final qty = rand.nextInt(12) + 1;
       final unitPrice = 15.0 + rand.nextInt(480);
       final discount = (rand.nextInt(4) * 0.05); // 0%, 5%, 10%, 15%
-      final sales = double.parse((qty * unitPrice * (1.0 - discount)).toStringAsFixed(2));
+      final sales = double.parse(
+        (qty * unitPrice * (1.0 - discount)).toStringAsFixed(2),
+      );
       final profitMargin = 0.08 + (rand.nextDouble() * 0.32);
-      final profit = double.parse((sales * profitMargin - (discount * sales * 0.4)).toStringAsFixed(2));
+      final profit = double.parse(
+        (sales * profitMargin - (discount * sales * 0.4)).toStringAsFixed(2),
+      );
 
       rows.add({
         'OrderID': 'CA-$year-${(10000 + i)}',
@@ -181,4 +203,3 @@ class SampleSalesData {
     return rows;
   }
 }
-

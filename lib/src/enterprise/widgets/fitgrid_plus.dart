@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +15,7 @@ import '../models/fitgrid_plus_events.dart';
 import '../models/fitgrid_plus_filter_builder_options.dart';
 import '../models/fitgrid_plus_master_detail.dart';
 import '../models/fitgrid_plus_view_mode.dart';
+import '../theme/fitgrid_plus_localizations.dart';
 import '../theme/fitgrid_plus_theme.dart';
 import 'fitgrid_plus_card_view.dart';
 import 'fitgrid_plus_context_menu.dart';
@@ -152,7 +154,20 @@ class FitGridPlus extends StatefulWidget {
 
   /// Convenience shorthand for [FitGridPlusEvents.onSelectionChanged].
   final void Function(FitGridPlusSelectionChangedEvent event)?
-      onSelectionChanged;
+  onSelectionChanged;
+
+  /// Optional localization strings overriding the inherited [FitGridPlusLocalizations].
+  final FitGridPlusStrings? strings;
+
+  /// Whether to show the Column Chooser & Pinning button in the grid toolbar.
+  final bool showColumnChooserButton;
+
+  /// Whether edit undo/redo tracking (`Ctrl+Z` / `Ctrl+Y`) is enabled for local edits.
+  final bool enableUndoRedo;
+
+  /// Explicitly controls whether Undo/Redo buttons appear in the toolbar.
+  /// When `null`, buttons show automatically when editing is enabled and the grid is not read-only.
+  final bool? showUndoRedoButtons;
 
   /// Convenience shorthand for [FitGridPlusEvents.onFilterChanged].
   final void Function(FitGridPlusFilterChangedEvent event)? onFilterChanged;
@@ -201,6 +216,10 @@ class FitGridPlus extends StatefulWidget {
     this.onCellClick,
     this.onSelectionChanged,
     this.onFilterChanged,
+    this.strings,
+    this.showColumnChooserButton = true,
+    this.enableUndoRedo = true,
+    this.showUndoRedoButtons,
   });
 
   @override
@@ -254,18 +273,18 @@ class _FitGridPlusState extends State<FitGridPlus> {
             },
       onSelectionChanged:
           widget.onSelectionChanged == null && base.onSelectionChanged == null
-              ? null
-              : (e) {
-                  base.onSelectionChanged?.call(e);
-                  widget.onSelectionChanged?.call(e);
-                },
+          ? null
+          : (e) {
+              base.onSelectionChanged?.call(e);
+              widget.onSelectionChanged?.call(e);
+            },
       onFilterChanged:
           widget.onFilterChanged == null && base.onFilterChanged == null
-              ? null
-              : (e) {
-                  base.onFilterChanged?.call(e);
-                  widget.onFilterChanged?.call(e);
-                },
+          ? null
+          : (e) {
+              base.onFilterChanged?.call(e);
+              widget.onFilterChanged?.call(e);
+            },
     );
   }
 
@@ -347,6 +366,8 @@ class _FitGridPlusState extends State<FitGridPlus> {
       widget.showFilterBuilderButton,
       notify: false,
     );
+    _controller.showColumnChooserButton = widget.showColumnChooserButton;
+    _controller.enableUndoRedo = widget.enableUndoRedo;
     _controller.setFilterSyncEnabled(widget.filterSyncEnabled, notify: false);
     if (widget.onFilterValueChanged != null) {
       _controller.setOnFilterValueChanged(widget.onFilterValueChanged);
@@ -447,10 +468,9 @@ class _FitGridPlusState extends State<FitGridPlus> {
 
     final events = _controller.events;
     final view = _fitController.data.view;
-    final rowData =
-        (nextRow != null && nextRow >= 0 && nextRow < view.length)
-            ? view[nextRow]
-            : null;
+    final rowData = (nextRow != null && nextRow >= 0 && nextRow < view.length)
+        ? view[nextRow]
+        : null;
     final colDef = _controller.columnByField(nextCol);
 
     if (events.onFocusedCellChanging != null) {
@@ -497,10 +517,7 @@ class _FitGridPlusState extends State<FitGridPlus> {
     );
     if (rowChanged) {
       events.onFocusedRowChanged?.call(
-        FitGridPlusFocusedRowChangedEvent(
-          rowIndex: nextRow,
-          row: rowData,
-        ),
+        FitGridPlusFocusedRowChangedEvent(rowIndex: nextRow, row: rowData),
       );
     }
   }
@@ -529,7 +546,9 @@ class _FitGridPlusState extends State<FitGridPlus> {
           _controller.restoreSettings(widget.initialSettings!);
         } else if (widget.autoSave) {
           final saved =
-              await FitGridPlusSettingsStorage.loadAsync(widget.persistenceKey) ??
+              await FitGridPlusSettingsStorage.loadAsync(
+                widget.persistenceKey,
+              ) ??
               FitGridPlusSettingsStorage.load(widget.persistenceKey);
           if (saved != null && mounted) {
             _controller.restoreSettings(saved);
@@ -602,6 +621,12 @@ class _FitGridPlusState extends State<FitGridPlus> {
         widget.contextMenuConfiguration!,
         notify: false,
       );
+    }
+    if (widget.showColumnChooserButton != oldWidget.showColumnChooserButton) {
+      _controller.showColumnChooserButton = widget.showColumnChooserButton;
+    }
+    if (widget.enableUndoRedo != oldWidget.enableUndoRedo) {
+      _controller.enableUndoRedo = widget.enableUndoRedo;
     }
     if (widget.enablePagination != oldWidget.enablePagination ||
         widget.pageSize != oldWidget.pageSize) {
@@ -712,7 +737,8 @@ class _FitGridPlusState extends State<FitGridPlus> {
     final isReadonly = _controller.isReadonly;
     final opts = _controller.editingOptions;
     final isEditingEffective = opts.enabled && !isReadonly;
-    final isRowMode = isEditingEffective && opts.mode == FitGridPlusEditMode.row;
+    final isRowMode =
+        isEditingEffective && opts.mode == FitGridPlusEditMode.row;
     final isFormMode =
         isEditingEffective && opts.mode == FitGridPlusEditMode.form;
 
@@ -769,7 +795,12 @@ class _FitGridPlusState extends State<FitGridPlus> {
                   onFocusChange: (hasFocus) {
                     if (hasFocus && mounted) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) _controller.scrollToColumn('__actions__', padding: 40.0);
+                        if (mounted) {
+                          _controller.scrollToColumn(
+                            '__actions__',
+                            padding: 40.0,
+                          );
+                        }
                       });
                     }
                   },
@@ -778,7 +809,10 @@ class _FitGridPlusState extends State<FitGridPlus> {
                     onTap: () async {
                       final err = await _controller.saveEdit();
                       if (err != null && context.mounted) {
-                        _showValidationErrorsDialog(context, fallbackMessage: err);
+                        _showValidationErrorsDialog(
+                          context,
+                          fallbackMessage: err,
+                        );
                       }
                     },
                     child: const Padding(
@@ -795,7 +829,12 @@ class _FitGridPlusState extends State<FitGridPlus> {
                   onFocusChange: (hasFocus) {
                     if (hasFocus && mounted) {
                       WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) _controller.scrollToColumn('__actions__', padding: 40.0);
+                        if (mounted) {
+                          _controller.scrollToColumn(
+                            '__actions__',
+                            padding: 40.0,
+                          );
+                        }
                       });
                     }
                   },
@@ -950,7 +989,9 @@ class _FitGridPlusState extends State<FitGridPlus> {
         final effectiveOptions = prep.editorOptions ?? col.editorOptions;
         Widget editor;
 
-        if (isLocked && prep.customEditor == null && col.customEditorBuilder == null) {
+        if (isLocked &&
+            prep.customEditor == null &&
+            col.customEditorBuilder == null) {
           editor = Opacity(
             opacity: prep.disabled ? 0.55 : 0.8,
             child: Text(
@@ -1018,7 +1059,9 @@ class _FitGridPlusState extends State<FitGridPlus> {
             if (!cleanOptions.contains(opt)) cleanOptions.add(opt);
           }
           final currentStr = val?.toString();
-          final effectiveVal = cleanOptions.contains(currentStr) ? currentStr : null;
+          final effectiveVal = cleanOptions.contains(currentStr)
+              ? currentStr
+              : null;
 
           editor = DropdownButtonHideUnderline(
             child: DropdownButton<String>(
@@ -1188,7 +1231,8 @@ class _FitGridPlusState extends State<FitGridPlus> {
                     )
                   : const Color(0xFFFBFDFF));
 
-        final isSelectOrBool = col.editorType == FitGridPlusEditorType.select ||
+        final isSelectOrBool =
+            col.editorType == FitGridPlusEditorType.select ||
             col.type == FitGridPlusColumnType.select ||
             col.editorType == FitGridPlusEditorType.boolean ||
             col.type == FitGridPlusColumnType.boolean;
@@ -1278,10 +1322,10 @@ class _FitGridPlusState extends State<FitGridPlus> {
     BuildContext context, {
     String? fallbackMessage,
   }) async {
-    final errors = <String, String>{
-      ..._controller.validationErrors,
-    };
-    if (errors.isEmpty && fallbackMessage != null && fallbackMessage.isNotEmpty) {
+    final errors = <String, String>{..._controller.validationErrors};
+    if (errors.isEmpty &&
+        fallbackMessage != null &&
+        fallbackMessage.isNotEmpty) {
       errors['Row'] = fallbackMessage;
     }
     if (errors.isEmpty) return;
@@ -1492,10 +1536,17 @@ class _FitGridPlusState extends State<FitGridPlus> {
         ? colorScheme.outlineVariant.withAlpha(80)
         : FitGridPlusTheme.borderColor;
 
-    return ListenableBuilder(
+    final effectiveStrings =
+        widget.strings ?? FitGridPlusLocalizations.of(context);
+
+    final coreContent = ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
-        return Material(
+        final allowShortcuts =
+            _controller.enableUndoRedo &&
+            _controller.editingOptions.enabled &&
+            !_controller.isReadonly;
+        final child = Material(
           type: MaterialType.transparency,
           child: Container(
             decoration: BoxDecoration(
@@ -1512,6 +1563,7 @@ class _FitGridPlusState extends State<FitGridPlus> {
                     controller: _controller,
                     onRefresh: _loadData,
                     dynamicGrid: widget.dynamicGrid,
+                    showUndoRedoButtons: widget.showUndoRedoButtons,
                   ),
                 if (_controller.viewMode != FitGridPlusViewMode.card)
                   FitGridPlusGroupPanel(controller: _controller),
@@ -1530,8 +1582,43 @@ class _FitGridPlusState extends State<FitGridPlus> {
             ),
           ),
         );
+        if (!allowShortcuts) return child;
+        return CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
+            const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () =>
+                _controller.undo(),
+            const SingleActivator(LogicalKeyboardKey.keyZ, meta: true): () =>
+                _controller.undo(),
+            const SingleActivator(LogicalKeyboardKey.keyY, control: true): () =>
+                _controller.redo(),
+            const SingleActivator(
+              LogicalKeyboardKey.keyZ,
+              control: true,
+              shift: true,
+            ): () =>
+                _controller.redo(),
+            const SingleActivator(
+              LogicalKeyboardKey.keyZ,
+              meta: true,
+              shift: true,
+            ): () =>
+                _controller.redo(),
+          },
+          child: child,
+        );
       },
     );
+
+    if (widget.strings != null) {
+      return FitGridPlusLocalizations(
+        strings: effectiveStrings,
+        child: FitGridLocalizations(
+          strings: effectiveStrings,
+          child: coreContent,
+        ),
+      );
+    }
+    return coreContent;
   }
 
   Widget _buildBody(
@@ -1722,9 +1809,12 @@ class _FitGridPlusState extends State<FitGridPlus> {
         ? FitGridEditTrigger.programmatic
         : _editTrigger;
 
+    final effectiveStrings =
+        widget.strings ?? FitGridPlusLocalizations.of(context);
     final gridWidget = FitGrid<Map<String, dynamic>>(
       controller: _fitController,
       theme: gridTheme,
+      strings: effectiveStrings,
       cellSelection: widget.cellSelection,
       enableCopy: widget.enableCopy,
       enablePaste: widget.enablePaste,
@@ -1740,14 +1830,17 @@ class _FitGridPlusState extends State<FitGridPlus> {
           : (widget.columnGroups ?? const <FitGridColumnGroup>[]),
       showFilterRow:
           !_controller.isPivotActive && _controller.showColumnFilterRow,
-      showFooter: !_controller.isPivotActive ||
+      showFooter:
+          !_controller.isPivotActive ||
           (_controller.pivotConfig?.showRowTotals ?? true),
       showColumnMenu: true,
-      contextMenuBuilder: (_controller.contextMenuConfig.enabled ||
+      contextMenuBuilder:
+          (_controller.contextMenuConfig.enabled ||
               _controller.events.onContextMenuPreparing != null)
           ? (context, target) {
               final row = target.row;
-              final baseItems = _controller.contextMenuConfig.enabled && row != null
+              final baseItems =
+                  _controller.contextMenuConfig.enabled && row != null
                   ? FitGridPlusContextMenu.buildMenuItems(
                       context: context,
                       controller: _controller,
@@ -1985,10 +2078,7 @@ class _FitGridPlusState extends State<FitGridPlus> {
       },
       onEditCanceled: (rowIndex, columnId) {
         _controller.events.onEditCanceled?.call(
-          FitGridPlusEditCanceledEvent(
-            rowIndex: rowIndex,
-            isNewRow: false,
-          ),
+          FitGridPlusEditCanceledEvent(rowIndex: rowIndex, isNewRow: false),
         );
       },
     );

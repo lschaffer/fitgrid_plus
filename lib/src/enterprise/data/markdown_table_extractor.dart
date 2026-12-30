@@ -62,7 +62,9 @@ class MarkdownTableExtractor {
           editable: true,
           numberFormat: detectedType == FitGridPlusColumnType.currency
               ? '#,##0.00'
-              : (detectedType == FitGridPlusColumnType.number ? '#,##0.##' : null),
+              : (detectedType == FitGridPlusColumnType.number
+                    ? '#,##0.##'
+                    : null),
         ),
       );
     }

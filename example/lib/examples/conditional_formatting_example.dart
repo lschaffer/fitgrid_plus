@@ -1,4 +1,5 @@
 import '../utils/source_launcher.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
 
@@ -236,11 +237,17 @@ class _ConditionalFormattingExamplePageState
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.palette_rounded, color: theme.colorScheme.primary, size: 22),
+                      Icon(
+                        Icons.palette_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 22,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Conditional Formatting & Visuals',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
@@ -282,7 +289,9 @@ class _ConditionalFormattingExamplePageState
             ),
             Expanded(
               child: FitGridPlus(
-                key: ValueKey('$_showDataBars-$_showSparklines-$_showRowHighlights'),
+                key: ValueKey(
+                  '$_showDataBars-$_showSparklines-$_showRowHighlights',
+                ),
                 controller: _controller,
                 dataSource: _dataSource,
                 editingOptions: const FitGridPlusEditingOptions(enabled: false),
@@ -305,4 +314,3 @@ class _ConditionalFormattingExamplePageState
     );
   }
 }
-

@@ -49,7 +49,8 @@ class FitGridPlusCardViewOptions {
     BuildContext context,
     Map<String, dynamic> row,
     int rowIndex,
-  )? cardBuilder;
+  )?
+  cardBuilder;
 
   const FitGridPlusCardViewOptions({
     String? primaryField,
@@ -83,7 +84,8 @@ class FitGridPlusCardViewOptions {
       BuildContext context,
       Map<String, dynamic> row,
       int rowIndex,
-    )? cardBuilder,
+    )?
+    cardBuilder,
   }) {
     return FitGridPlusCardViewOptions(
       primaryField: primaryField ?? this.primaryField,

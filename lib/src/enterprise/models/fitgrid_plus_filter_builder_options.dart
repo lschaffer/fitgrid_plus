@@ -198,10 +198,7 @@ class FitGridPlusFilterPanelOptions {
   final bool showClearButton;
 
   /// Optional formatter customizing the active filter summary text.
-  final String Function(
-    String defaultText,
-    List<dynamic>? filterExpression,
-  )?
+  final String Function(String defaultText, List<dynamic>? filterExpression)?
   customizeText;
 
   const FitGridPlusFilterPanelOptions({
@@ -541,9 +538,11 @@ class FitGridPlusFilterEvaluator {
       final db = _extractDate(target);
       if (da != null && db != null) {
         if (type == FitGridPlusColumnType.date) {
-          return DateTime(da.year, da.month, da.day).compareTo(
-            DateTime(db.year, db.month, db.day),
-          );
+          return DateTime(
+            da.year,
+            da.month,
+            da.day,
+          ).compareTo(DateTime(db.year, db.month, db.day));
         }
         return da.compareTo(db);
       }
@@ -563,11 +562,9 @@ class FitGridPlusFilterEvaluator {
     if (raw is num && target is num) return raw.compareTo(target);
     if (raw is DateTime && target is DateTime) return raw.compareTo(target);
 
-    return raw
-        .toString()
-        .toLowerCase()
-        .trim()
-        .compareTo(target.toString().toLowerCase().trim());
+    return raw.toString().toLowerCase().trim().compareTo(
+      target.toString().toLowerCase().trim(),
+    );
   }
 
   static num? _extractNum(dynamic v) {

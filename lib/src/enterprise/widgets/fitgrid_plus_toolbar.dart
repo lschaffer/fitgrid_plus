@@ -12,22 +12,26 @@ import '../data/markdown_table_extractor.dart';
 import '../models/fitgrid_plus_dynamic_datasource.dart';
 import '../models/fitgrid_plus_editing_options.dart';
 import '../models/fitgrid_plus_view_mode.dart';
+import '../theme/fitgrid_plus_localizations.dart';
 import '../theme/fitgrid_plus_theme.dart';
 import 'fitgrid_plus_datasource_dialogs.dart';
 import 'fitgrid_plus_pivot_chooser_dialog.dart';
 
 /// Top Toolbar for [FitGridPlus], providing search, filter toggle, group toggle,
-/// refresh, export, pivot aggregation, and dynamic datasource controls.
+/// undo/redo, column chooser & pinning, refresh, Excel/CSV export, pivot aggregation,
+/// and dynamic datasource controls.
 class FitGridPlusToolbar extends StatefulWidget {
   final FitGridPlusController controller;
   final VoidCallback? onRefresh;
   final bool dynamicGrid;
+  final bool? showUndoRedoButtons;
 
   const FitGridPlusToolbar({
     super.key,
     required this.controller,
     this.onRefresh,
     this.dynamicGrid = false,
+    this.showUndoRedoButtons,
   });
 
   @override
@@ -59,6 +63,7 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
   }
 
   Future<void> _handleExport(BuildContext context) async {
+    final strings = FitGridPlusLocalizations.of(context);
     try {
       final savedPath = await widget.controller.exportTableWithSaveDialog();
       if (savedPath != null && savedPath.isNotEmpty && context.mounted) {
@@ -72,9 +77,7 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                   size: 18,
                 ),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: Text('Table exported successfully to $savedPath'),
-                ),
+                Expanded(child: Text(strings.exportSuccess(savedPath))),
               ],
             ),
             backgroundColor: Colors.green.shade700,
@@ -91,7 +94,50 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
               children: [
                 const Icon(Icons.error_outline, color: Colors.white, size: 18),
                 const SizedBox(width: 8),
-                Expanded(child: Text('Export failed: $e')),
+                Expanded(child: Text(strings.exportFailed(e.toString()))),
+              ],
+            ),
+            backgroundColor: Colors.red.shade700,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleExportCsv(BuildContext context) async {
+    final strings = FitGridPlusLocalizations.of(context);
+    try {
+      final savedPath = await widget.controller.exportCsvWithSaveDialog();
+      if (savedPath != null && savedPath.isNotEmpty && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(
+                  Icons.check_circle_outline,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(strings.exportSuccess(savedPath))),
+              ],
+            ),
+            backgroundColor: Colors.green.shade700,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Expanded(child: Text(strings.exportFailed(e.toString()))),
               ],
             ),
             backgroundColor: Colors.red.shade700,
@@ -143,7 +189,9 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
             }
             if (rows.isNotEmpty) {
               for (final key in rows.first.keys) {
-                columns.add(FitGridPlusDynamicColumnModel(field: key, title: key));
+                columns.add(
+                  FitGridPlusDynamicColumnModel(field: key, title: key),
+                );
               }
             }
           }
@@ -404,6 +452,15 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
               case 'filter_builder':
                 widget.controller.showFilterBuilderDialog(context);
                 break;
+              case 'column_chooser':
+                widget.controller.showColumnChooserDialog(context);
+                break;
+              case 'undo':
+                widget.controller.undo();
+                break;
+              case 'redo':
+                widget.controller.redo();
+                break;
               case 'reset':
                 widget.controller.reset();
                 _searchCtrl.clear();
@@ -411,6 +468,9 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                 break;
               case 'export':
                 _handleExport(context);
+                break;
+              case 'export_csv':
+                _handleExportCsv(context);
                 break;
               case 'pivot':
                 FitGridPlusPivotChooserDialog.show(context, widget.controller);
@@ -425,155 +485,230 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                 break;
             }
           },
-          itemBuilder: (context) => [
-            if (widget.controller.editingOptions.enabled &&
-                widget.controller.editingOptions.allowAdding &&
-                widget.controller.editingOptions.mode !=
-                    FitGridPlusEditMode.cell) ...[
-              const PopupMenuItem(
-                value: 'add',
-                child: Row(
-                  children: [
-                    Icon(Icons.add, size: 18),
-                    SizedBox(width: 10),
-                    Text('Add Record', style: TextStyle(fontSize: 13)),
-                  ],
+          itemBuilder: (context) {
+            final strings = FitGridPlusLocalizations.of(context);
+            final showUndoRedo =
+                (widget.showUndoRedoButtons ??
+                (widget.controller.enableUndoRedo &&
+                    widget.controller.editingOptions.enabled &&
+                    !widget.controller.isReadonly));
+            return [
+              if (widget.controller.editingOptions.enabled &&
+                  widget.controller.editingOptions.allowAdding &&
+                  widget.controller.editingOptions.mode !=
+                      FitGridPlusEditMode.cell) ...[
+                PopupMenuItem(
+                  value: 'add',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.add, size: 18),
+                      const SizedBox(width: 10),
+                      Text(
+                        strings.addRecord,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const PopupMenuDivider(),
-            ],
-            PopupMenuItem(
-              value: 'group',
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.layers_outlined,
-                    size: 18,
-                    color: widget.controller.showGroupPanel
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
+                const PopupMenuDivider(),
+              ],
+              if (showUndoRedo) ...[
+                PopupMenuItem(
+                  value: 'undo',
+                  enabled: widget.controller.canUndo,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.undo_rounded, size: 18),
+                      const SizedBox(width: 10),
+                      Text(strings.undo, style: const TextStyle(fontSize: 13)),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    widget.controller.showGroupPanel
-                        ? 'Hide Group Panel'
-                        : 'Show Group Panel',
-                    style: const TextStyle(fontSize: 13),
+                ),
+                PopupMenuItem(
+                  value: 'redo',
+                  enabled: widget.controller.canRedo,
+                  child: Row(
+                    children: [
+                      const Icon(Icons.redo_rounded, size: 18),
+                      const SizedBox(width: 10),
+                      Text(strings.redo, style: const TextStyle(fontSize: 13)),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            PopupMenuItem(
-              value: 'view_mode',
-              child: Row(
-                children: [
-                  Icon(
-                    widget.controller.viewMode == FitGridPlusViewMode.card
-                        ? Icons.table_chart_outlined
-                        : Icons.view_agenda_outlined,
-                    size: 18,
-                    color: widget.controller.viewMode == FitGridPlusViewMode.card
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    widget.controller.viewMode == FitGridPlusViewMode.card
-                        ? 'Switch to Grid View'
-                        : 'Switch to Card Feed',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-            PopupMenuItem(
-              value: 'filter',
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.filter_alt_outlined,
-                    size: 18,
-                    color: widget.controller.showColumnFilterRow
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    widget.controller.showColumnFilterRow
-                        ? 'Hide Filter Row'
-                        : 'Show Filter Row',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.controller.showFilterBuilderButton)
+                ),
+                const PopupMenuDivider(),
+              ],
               PopupMenuItem(
-                value: 'filter_builder',
+                value: 'group',
                 child: Row(
                   children: [
                     Icon(
-                      Icons.filter_list_rounded,
+                      Icons.layers_outlined,
                       size: 18,
-                      color:
-                          widget.controller.hasFilterBuilderExpression &&
-                              widget.controller.filterEnabled
+                      color: widget.controller.showGroupPanel
                           ? colorScheme.primary
                           : colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 10),
-                    const Text(
-                      'Filter Builder...',
-                      style: TextStyle(fontSize: 13),
+                    Text(
+                      widget.controller.showGroupPanel
+                          ? strings.hideGroupPanel
+                          : strings.showGroupPanel,
+                      style: const TextStyle(fontSize: 13),
                     ),
                   ],
                 ),
               ),
-            const PopupMenuItem(
-              value: 'export',
-              child: Row(
-                children: [
-                  Icon(Icons.file_download_outlined, size: 18),
-                  SizedBox(width: 10),
-                  Text('Export to Excel', style: TextStyle(fontSize: 13)),
-                ],
+              PopupMenuItem(
+                value: 'view_mode',
+                child: Row(
+                  children: [
+                    Icon(
+                      widget.controller.viewMode == FitGridPlusViewMode.card
+                          ? Icons.table_chart_outlined
+                          : Icons.view_agenda_outlined,
+                      size: 18,
+                      color:
+                          widget.controller.viewMode == FitGridPlusViewMode.card
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      widget.controller.viewMode == FitGridPlusViewMode.card
+                          ? strings.switchToGridView
+                          : strings.switchToCardView,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            PopupMenuItem(
-              value: 'pivot',
-              child: Row(
-                children: [
-                  Icon(
-                    widget.controller.isPivotActive
-                        ? Icons.pivot_table_chart
-                        : Icons.pivot_table_chart_outlined,
-                    size: 18,
-                    color: widget.controller.isPivotActive
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
+              PopupMenuItem(
+                value: 'filter',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.filter_alt_outlined,
+                      size: 18,
+                      color: widget.controller.showColumnFilterRow
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      widget.controller.showColumnFilterRow
+                          ? strings.hideFilterRow
+                          : strings.showFilterRow,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              if (widget.controller.showFilterBuilderButton)
+                PopupMenuItem(
+                  value: 'filter_builder',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.filter_list_rounded,
+                        size: 18,
+                        color:
+                            widget.controller.hasFilterBuilderExpression &&
+                                widget.controller.filterEnabled
+                            ? colorScheme.primary
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        strings.filterBuilder,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  Text(
-                    widget.controller.isPivotActive
-                        ? 'Configure Pivot Table'
-                        : 'Pivot Table...',
-                    style: const TextStyle(fontSize: 13),
+                ),
+              if (widget.controller.showColumnChooserButton &&
+                  !widget.controller.isPivotActive)
+                PopupMenuItem(
+                  value: 'column_chooser',
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.view_column_outlined,
+                        size: 18,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        strings.columnChooser,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ],
                   ),
-                ],
+                ),
+              PopupMenuItem(
+                value: 'export',
+                child: Row(
+                  children: [
+                    const Icon(Icons.file_download_outlined, size: 18),
+                    const SizedBox(width: 10),
+                    Text(
+                      strings.exportExcel,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const PopupMenuDivider(),
-            const PopupMenuItem(
-              value: 'reset',
-              child: Row(
-                children: [
-                  Icon(Icons.refresh, size: 18),
-                  SizedBox(width: 10),
-                  Text('Reset Grid State', style: TextStyle(fontSize: 13)),
-                ],
+              PopupMenuItem(
+                value: 'export_csv',
+                child: Row(
+                  children: [
+                    const Icon(Icons.table_rows_outlined, size: 18),
+                    const SizedBox(width: 10),
+                    Text(
+                      strings.exportCsv,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+              PopupMenuItem(
+                value: 'pivot',
+                child: Row(
+                  children: [
+                    Icon(
+                      widget.controller.isPivotActive
+                          ? Icons.pivot_table_chart
+                          : Icons.pivot_table_chart_outlined,
+                      size: 18,
+                      color: widget.controller.isPivotActive
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      widget.controller.isPivotActive
+                          ? strings.configurePivotTable
+                          : strings.pivotTable,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'reset',
+                child: Row(
+                  children: [
+                    const Icon(Icons.refresh, size: 18),
+                    const SizedBox(width: 10),
+                    Text(
+                      strings.resetGridState,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ];
+          },
         ),
         const SizedBox(width: 4),
         // Flexible search box that expands dynamically without overflowing
@@ -590,21 +725,28 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
     ColorScheme colorScheme,
     Color borderCol,
   ) {
+    final strings = FitGridPlusLocalizations.of(context);
     final isReadonly = widget.controller.isReadonly;
+    final showUndoRedo =
+        widget.showUndoRedoButtons ??
+        (widget.controller.enableUndoRedo &&
+            widget.controller.editingOptions.enabled &&
+            !isReadonly);
 
     return Row(
       children: [
         if (!isReadonly &&
             widget.controller.editingOptions.enabled &&
             widget.controller.editingOptions.allowAdding &&
-            widget.controller.editingOptions.mode != FitGridPlusEditMode.cell) ...[
+            widget.controller.editingOptions.mode !=
+                FitGridPlusEditMode.cell) ...[
           IconButton(
             icon: Icon(
               Icons.add,
               size: 20,
               color: colorScheme.onSurfaceVariant,
             ),
-            tooltip: 'Add Record',
+            tooltip: strings.addRecord,
             onPressed: () {
               if (widget.controller.editingOptions.mode ==
                   FitGridPlusEditMode.form) {
@@ -615,6 +757,22 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
             },
           ),
         ],
+        if (showUndoRedo) ...[
+          IconButton(
+            icon: const Icon(Icons.undo_rounded, size: 19),
+            tooltip: strings.undo,
+            onPressed: widget.controller.canUndo
+                ? widget.controller.undo
+                : null,
+          ),
+          IconButton(
+            icon: const Icon(Icons.redo_rounded, size: 19),
+            tooltip: strings.redo,
+            onPressed: widget.controller.canRedo
+                ? widget.controller.redo
+                : null,
+          ),
+        ],
         IconButton(
           icon: Icon(
             Icons.layers_outlined,
@@ -623,7 +781,7 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                 ? colorScheme.primary
                 : colorScheme.onSurfaceVariant,
           ),
-          tooltip: 'Toggle Group Panel',
+          tooltip: strings.toggleGroupPanel,
           onPressed: widget.controller.toggleGroupPanel,
         ),
         IconButton(
@@ -634,7 +792,7 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                 ? colorScheme.primary
                 : colorScheme.onSurfaceVariant,
           ),
-          tooltip: 'Toggle Filter Row',
+          tooltip: strings.toggleFilterRow,
           onPressed: widget.controller.toggleColumnFilterRow,
         ),
         if (widget.controller.showFilterBuilderButton)
@@ -667,9 +825,19 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                   ),
               ],
             ),
-            tooltip: 'Filter Builder',
-            onPressed: () =>
-                widget.controller.showFilterBuilderDialog(context),
+            tooltip: strings.filterBuilder,
+            onPressed: () => widget.controller.showFilterBuilderDialog(context),
+          ),
+        if (widget.controller.showColumnChooserButton &&
+            !widget.controller.isPivotActive)
+          IconButton(
+            icon: Icon(
+              Icons.view_column_outlined,
+              size: 20,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            tooltip: strings.columnChooser,
+            onPressed: () => widget.controller.showColumnChooserDialog(context),
           ),
         IconButton(
           icon: Icon(
@@ -682,8 +850,8 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                 : colorScheme.onSurfaceVariant,
           ),
           tooltip: widget.controller.viewMode == FitGridPlusViewMode.card
-              ? 'Switch to Grid View'
-              : 'Switch to Card / Feed View',
+              ? strings.switchToGridView
+              : strings.switchToCardView,
           onPressed: widget.controller.toggleViewMode,
         ),
         IconButton(
@@ -692,21 +860,52 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
             size: 20,
             color: colorScheme.onSurfaceVariant,
           ),
-          tooltip: 'Reset Grid State',
+          tooltip: strings.resetGridState,
           onPressed: () {
             widget.controller.reset();
             _searchCtrl.clear();
             widget.onRefresh?.call();
           },
         ),
-        IconButton(
+        PopupMenuButton<String>(
           icon: Icon(
             Icons.file_download_outlined,
             size: 20,
             color: colorScheme.onSurfaceVariant,
           ),
-          tooltip: 'Export to Excel (.xlsx)',
-          onPressed: () => _handleExport(context),
+          tooltip: strings.exportData,
+          onSelected: (value) {
+            if (value == 'xlsx') {
+              _handleExport(context);
+            } else if (value == 'csv') {
+              _handleExportCsv(context);
+            }
+          },
+          itemBuilder: (ctx) => [
+            PopupMenuItem(
+              value: 'xlsx',
+              child: Row(
+                children: [
+                  const Icon(Icons.file_download_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    strings.exportExcel,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+            PopupMenuItem(
+              value: 'csv',
+              child: Row(
+                children: [
+                  const Icon(Icons.table_rows_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Text(strings.exportCsv, style: const TextStyle(fontSize: 13)),
+                ],
+              ),
+            ),
+          ],
         ),
         IconButton(
           icon: Icon(
@@ -714,7 +913,7 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
             size: 20,
             color: colorScheme.onSurfaceVariant,
           ),
-          tooltip: 'Data Quality Auditor & Cleaner',
+          tooltip: strings.dataQualityAuditor,
           onPressed: () => widget.controller.showDataAuditorDialog(context),
         ),
         IconButton(
@@ -728,8 +927,8 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                 : colorScheme.onSurfaceVariant,
           ),
           tooltip: widget.controller.isPivotActive
-              ? 'Configure Pivot Table'
-              : 'Pivot Table (Field Chooser)...',
+              ? strings.configurePivotTable
+              : strings.pivotTable,
           onPressed: () =>
               FitGridPlusPivotChooserDialog.show(context, widget.controller),
         ),
@@ -744,12 +943,12 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
                   ? colorScheme.primary
                   : colorScheme.onSurfaceVariant,
             ),
-            tooltip: 'Toggle Pivot Chart',
+            tooltip: strings.togglePivotChart,
             onPressed: widget.controller.togglePivotChart,
           ),
           IconButton(
             icon: const Icon(Icons.undo, size: 20, color: Colors.redAccent),
-            tooltip: 'Exit Pivot (Return to Table)',
+            tooltip: strings.exitPivot,
             onPressed: widget.controller.clearPivot,
           ),
         ],
@@ -801,7 +1000,7 @@ class _FitGridPlusToolbarState extends State<FitGridPlusToolbar> {
           fontFamily: 'Segoe UI',
         ),
         decoration: InputDecoration(
-          hintText: 'Search...',
+          hintText: FitGridPlusLocalizations.of(context).searchPlaceholder,
           hintStyle: TextStyle(
             fontSize: 13,
             color: colorScheme.onSurfaceVariant.withAlpha(160),

@@ -321,7 +321,8 @@ class FitGridPlusDataCleaner {
         return imputeMissingValues(
           rows,
           field: remediation.field!,
-          strategy: remediation.imputeStrategy ?? FitGridPlusImputeStrategy.median,
+          strategy:
+              remediation.imputeStrategy ?? FitGridPlusImputeStrategy.median,
           constantValue: remediation.constantValue,
         );
 

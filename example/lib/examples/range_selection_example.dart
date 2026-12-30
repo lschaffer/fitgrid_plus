@@ -1,4 +1,5 @@
 import '../utils/source_launcher.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
 
@@ -185,7 +186,9 @@ class _RangeSelectionExamplePageState extends State<RangeSelectionExamplePage> {
   }
 
   Future<void> _copySelectedRange() async {
-    final success = await _controller.copySelectedRangeToClipboard(includeHeaders: true);
+    final success = await _controller.copySelectedRangeToClipboard(
+      includeHeaders: true,
+    );
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -194,7 +197,9 @@ class _RangeSelectionExamplePageState extends State<RangeSelectionExamplePage> {
                 ? 'Selected range copied to clipboard as TSV!'
                 : 'No cell range selected to copy.',
           ),
-          backgroundColor: success ? Colors.green.shade700 : Colors.orange.shade700,
+          backgroundColor: success
+              ? Colors.green.shade700
+              : Colors.orange.shade700,
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 2),
         ),
@@ -228,11 +233,17 @@ class _RangeSelectionExamplePageState extends State<RangeSelectionExamplePage> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.select_all_rounded, color: theme.colorScheme.primary, size: 22),
+                      Icon(
+                        Icons.select_all_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 22,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Range Selection & Summary Metrics',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
@@ -247,7 +258,8 @@ class _RangeSelectionExamplePageState extends State<RangeSelectionExamplePage> {
                     onPressed: _copySelectedRange,
                   ),
                   const ExampleSourceButton(
-                    relativeFilePath: 'example/lib/examples/range_selection_example.dart',
+                    relativeFilePath:
+                        'example/lib/examples/range_selection_example.dart',
                   ),
                 ],
               ),
@@ -268,4 +280,3 @@ class _RangeSelectionExamplePageState extends State<RangeSelectionExamplePage> {
     );
   }
 }
-

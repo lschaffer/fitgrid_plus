@@ -40,7 +40,8 @@ class _FitGridPlusCardViewState extends State<FitGridPlusCardView> {
 
         final columns = widget.controller.columns.isNotEmpty
             ? widget.controller.columns
-            : (widget.controller.dataSource?.columns ?? const <FitGridPlusColumn>[]);
+            : (widget.controller.dataSource?.columns ??
+                  const <FitGridPlusColumn>[]);
 
         return ListView.separated(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),

@@ -75,8 +75,7 @@ class FitGridPager extends StatelessWidget {
                     for (final size in (<int>{
                       ...pagination.pageSizeOptions,
                       pagination.pageSize,
-                    }.toList()
-                      ..sort()))
+                    }.toList()..sort()))
                       DropdownMenuItem<int>(value: size, child: Text('$size')),
                   ],
                   onChanged: (value) {

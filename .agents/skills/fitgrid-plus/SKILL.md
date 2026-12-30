@@ -1,142 +1,153 @@
 ---
 name: fitgrid-plus
-description: Comprehensive developer and coding agent guide for the fitgrid_plus Flutter DataGrid package. Use when integrating, configuring, or extending pure Flutter high-performance canvas tables with DevExtreme-style editing (inline cell, inline row, modal form), dynamic Pivot Grids with banded split headers, hierarchical grouping, split-panel canvas charts, pure-Dart Excel (.xlsx) export & import, responsive mobile card feed, rectangular range selection, and data auditing — with zero AI/LLM/MCP overhead.
-version: 0.1.0
+description: Comprehensive developer and coding agent guide for the fitgrid_plus Flutter DataGrid package (v1.0.0). Use when integrating, configuring, or extending pure Flutter Web/WASM-ready virtualized canvas tables with DevExtreme-style editing (cell, row, modal form), custom column editors, Events API, Filter Builder & Filter Panel, dynamic Pivot Grids & charts, hierarchical grouping, typed generic data sources, async server paging, undo/redo, Column Chooser & pinning, pure-Dart Excel/CSV I/O, mobile card feed, range selection, data auditing, and localization — with zero AI/LLM/MCP overhead.
+version: 1.0.0
 author: lschaffer
 tags:
   - flutter
-  - datagrid
+  - data-grid
+  - data-table
   - fitgrid
   - fitgrid-plus
-  - devextreme
+  - wasm
   - pivot-table
-  - excel-export
-  - excel-import
-  - data-table
+  - filter-builder
   - spreadsheet
+  - excel
+  - csv
+  - undo-redo
+  - typed-datasource
+  - i18n
 ---
 
 # FitGrid Plus (`fitgrid_plus`) Skill for Coding Agents
 
-This skill provides an authoritative, complete guide for coding agents (Claude Code, Antigravity, Cursor, Windsurf, Roo, etc.) and software engineers integrating, configuring, or extending the **`fitgrid_plus`** Flutter package.
+Authoritative integration guide for coding agents (Claude Code, Antigravity, Codex, Cursor, Windsurf, Roo, etc.) consuming or extending **`fitgrid_plus` `^1.0.0`**.
+
+- **Quick Claude Guide**: [`CLAUDE.md`](../../../CLAUDE.md)
+- **Universal Overview**: [`AGENTS.md`](../../../AGENTS.md)
+- **Live WASM Demo**: https://tealkit.dev/fitgrid_plus/
+- **Repository**: https://github.com/lschaffer/fitgrid_plus
 
 ---
 
-## 1. Package Overview & Architecture
+## 1. Architecture & Compatibility
 
-`fitgrid_plus` is an enterprise-grade Flutter DataGrid combining a 60 FPS virtualized canvas rendering engine with DevExtreme-style data manipulation capabilities, **with zero AI, LLM, or MCP dependencies**.
-
-### Key Capabilities:
-1. **Ultra-High Performance Canvas Virtualization**: Paints cells directly onto the Flutter canvas via `FitGrid`, rendering 1,000,000+ rows with sub-3ms frame times.
-2. **DevExtreme-Style Editing Modes**:
-   - **Cell Editing**: In-place double-click or enter-key cell editor with validation.
-   - **Row Editing**: Pinned action column with draft state, commit, cancel, and delete confirmation.
-   - **Modal Form Editing**: Rich popup dialog (`FitGridPlusFormDialog`) with wrap, grid, and custom layouts.
-3. **Dynamic Banded Pivot Grids & Charts**: Pivot any dataset dynamically on row and column dimensions with banded headers (`FitGridColumnGroup`), aggregate summaries, and split-view canvas charts.
-4. **Hierarchical Tree Grouping**: Multi-field grouping with interactive chip panel (`FitGridPlusGroupPanel`), expand/collapse tree nodes, and sub-aggregates.
-5. **Pure-Dart Excel (.xlsx) & CSV Import/Export**: Zero native C/C++ dependencies. Works seamlessly on Web, Desktop (Windows, macOS, Linux), and Mobile (iOS, Android).
-6. **Rectangular Range Selection**: Excel-like drag-to-select cell regions with real-time statistics (Sum, Average, Min, Max, Count) and clipboard copying (TSV/CSV).
-7. **Mobile Card / Feed View**: 1-tap responsive toggle between high-density canvas grid and touch-friendly card feed with swipe actions.
-8. **Data Auditor & 1-Click Cleaner**: Deterministic anomaly detection (missing values, type mismatches, outliers, duplicates) with automated remediation.
+- **Zero AI/LLM/MCP dependencies** (for AI agent/MCP table control, consume `ai_grid` instead).
+- **6/6 platforms + WebAssembly (`is:wasm-ready`)**: Zero unconditional `dart:io` imports under `lib/`. Native Windows/disk clipboard helpers live behind `if (dart.library.io)` conditional imports (`clipboard_platform_stub.dart` / `clipboard_platform_io.dart`).
+- **SDK**: Dart `^3.13.0`, Flutter `>=3.47.0`.
+- **Material import**: Always import `package:material_ui/material_ui.dart`.
 
 ---
 
-## 2. Installation & Dependencies
+## 2. Installation
 
-Add to your `pubspec.yaml`:
+```bash
+flutter pub add fitgrid_plus
+```
 
 ```yaml
 dependencies:
   flutter:
     sdk: flutter
-  fitgrid_plus: ^0.1.0
-  material_ui: ^1.8.0
+  fitgrid_plus: ^1.0.0
+  material_ui: ^1.14.0
 ```
-
-> [!IMPORTANT]
-> Minimum SDK requirement is Flutter `>=3.47.0` with `material_ui: ^1.8.0`. Always import `package:material_ui/material_ui.dart` for modern unbundled Flutter environments.
 
 ---
 
-## 3. Basic DataGrid Implementation
+## 3. Quick Start (`LocalFitGridPlusDataSource`)
 
 ```dart
-import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
+import 'package:material_ui/material_ui.dart';
 
-class MyGridScreen extends StatefulWidget {
-  const MyGridScreen({super.key});
+class OrdersGridPage extends StatefulWidget {
+  const OrdersGridPage({super.key});
 
   @override
-  State<MyGridScreen> createState() => _MyGridScreenState();
+  State<OrdersGridPage> createState() => _OrdersGridPageState();
 }
 
-class _MyGridScreenState extends State<MyGridScreen> {
-  late final FitGridPlusController _controller;
+class _OrdersGridPageState extends State<OrdersGridPage> {
+  final FitGridPlusController _controller = FitGridPlusController();
   late final LocalFitGridPlusDataSource _dataSource;
-
-  final List<FitGridPlusColumn> _columns = [
-    const FitGridPlusColumn(
-      field: 'id',
-      title: 'Order ID',
-      width: 100,
-      type: FitGridPlusColumnType.text,
-      isGroupable: false,
-    ),
-    const FitGridPlusColumn(
-      field: 'customer',
-      title: 'Customer Name',
-      width: 200,
-      type: FitGridPlusColumnType.text,
-    ),
-    const FitGridPlusColumn(
-      field: 'region',
-      title: 'Region',
-      width: 140,
-      type: FitGridPlusColumnType.text,
-    ),
-    const FitGridPlusColumn(
-      field: 'sales',
-      title: 'Sales ($)',
-      width: 130,
-      type: FitGridPlusColumnType.currency,
-      numberFormat: '#,##0.00',
-      aggregateType: FitGridPlusAggregateType.sum,
-    ),
-  ];
-
-  final List<Map<String, dynamic>> _data = [
-    {'id': 'ORD-101', 'customer': 'Acme Corp', 'region': 'North', 'sales': 12500.0},
-    {'id': 'ORD-102', 'customer': 'Globex Inc', 'region': 'South', 'sales': 8340.5},
-    {'id': 'ORD-103', 'customer': 'Soylent Ltd', 'region': 'North', 'sales': 24100.0},
-  ];
 
   @override
   void initState() {
     super.initState();
-    _dataSource = LocalFitGridPlusDataSource(rows: _data);
-    _controller = FitGridPlusController(
-      columns: _columns,
-      dataSource: _dataSource,
+    _dataSource = LocalFitGridPlusDataSource(
+      columns: const [
+        FitGridPlusColumn(
+          field: 'id',
+          title: 'Order ID',
+          type: FitGridPlusColumnType.number,
+          width: 100,
+          editable: false,
+        ),
+        FitGridPlusColumn(
+          field: 'customer',
+          title: 'Customer',
+          type: FitGridPlusColumnType.text,
+          width: 200,
+          editable: true,
+          required: true,
+        ),
+        FitGridPlusColumn(
+          field: 'amount',
+          title: 'Amount',
+          type: FitGridPlusColumnType.currency,
+          width: 140,
+          editable: true,
+          aggregateType: FitGridPlusAggregateType.sum,
+        ),
+        FitGridPlusColumn(
+          field: 'status',
+          title: 'Status',
+          type: FitGridPlusColumnType.select,
+          selectOptions: ['Pending', 'Processing', 'Delivered'],
+          width: 150,
+          editable: true,
+          isGroupable: true,
+        ),
+      ],
+      initialData: [
+        {'id': 1001, 'customer': 'Acme Corp', 'amount': 1250.0, 'status': 'Delivered'},
+        {'id': 1002, 'customer': 'Globex Inc', 'amount': 840.5, 'status': 'Processing'},
+      ],
     );
   }
 
   @override
   void dispose() {
     _controller.dispose();
+    _dataSource.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('FitGrid Plus Demo')),
+      appBar: AppBar(title: const Text('FitGrid Plus v1.0')),
       body: FitGridPlus(
         controller: _controller,
         dataSource: _dataSource,
         showToolbar: true,
-        enableGrouping: true,
+        showFilterPanel: true,
+        showFilterBuilderButton: true,
+        showColumnChooserButton: true,
+        enableUndoRedo: true,
+        cellSelection: true,
+        showSelectionStatusBar: true,
+        autoSave: true,
+        persistenceKey: 'orders_grid_v1',
+        editingOptions: const FitGridPlusEditingOptions(
+          enabled: true,
+          mode: FitGridPlusEditMode.row, // .cell | .row | .form
+          allowAdding: true,
+          allowUpdating: true,
+          allowDeleting: true,
+        ),
       ),
     );
   }
@@ -145,191 +156,283 @@ class _MyGridScreenState extends State<MyGridScreen> {
 
 ---
 
-## 4. Column Configuration (`FitGridPlusColumn`)
+## 4. Typed Generic Data Source (`TypedFitGridPlusDataSource<T>`)
 
-| Property | Type | Description |
-|---|---|---|
-| `field` | `String` | Unique key identifying data field in row map. |
-| `title` | `String` | Header title displayed to user. |
-| `width` | `double` | Initial width in logical pixels (default: `120.0`). |
-| `type` | `FitGridPlusColumnType` | `text`, `number`, `currency`, `date`, `datetime`, `boolean`, `sparkline`. |
-| `numberFormat` | `String?` | Intl format string (e.g. `'#,##0.00'`, `'$#,##0'`). |
-| `aggregateType` | `FitGridPlusAggregateType?` | `sum`, `average`, `count`, `min`, `max`. Renders in footer. |
-| `isSortable` | `bool` | Enables 3-state sorting (Asc, Desc, None). Default: `true`. |
-| `isGroupable` | `bool` | Allows dragging into group panel or grouping programmatically. Default: `true`. |
-| `isFilterable` | `bool` | Enables inline filter input row. Default: `true`. |
-| `cellBuilder` | `Widget Function(BuildContext, dynamic, Map)?` | Custom Flutter widget builder for cell contents. |
-| `editingOptions`| `FitGridPlusColumnEditingOptions?` | Validation rules, editor type, dropdown items. |
+Bind domain models directly with two-way sync across edits, inserts, deletes, and undo/redo:
+
+```dart
+final dataSource = TypedFitGridPlusDataSource<Order>(
+  columns: columns,
+  items: orders,
+  idOf: (o) => o.id,
+  idField: 'id',
+  toMap: (o) => {'id': o.id, 'customer': o.customer, 'amount': o.amount},
+  fromMap: (map, previous) => Order(
+    id: (map['id'] as num?)?.toInt() ?? previous?.id ?? 0,
+    customer: map['customer']?.toString() ?? previous?.customer ?? '',
+    amount: (map['amount'] as num?)?.toDouble() ?? previous?.amount ?? 0.0,
+  ),
+  onItemsChanged: (updated) => debugPrint('Synced ${updated.length} models'),
+);
+// Helpers: dataSource.items, dataSource.itemAt(i), dataSource.setItems(list)
+```
 
 ---
 
-## 5. DevExtreme-Style Editing Modes
-
-Configure editing via `FitGridPlusEditingOptions` on `FitGridPlusController`:
+## 5. Async Server-Side Paging (`AsyncPagedFitGridPlusDataSource`)
 
 ```dart
-_controller.setEditingOptions(
-  const FitGridPlusEditingOptions(
-    enabled: true,
-    mode: FitGridPlusEditingMode.row, // .cell, .row, or .form
-    allowAdding: true,
-    allowUpdating: true,
-    allowDeleting: true,
-    confirmDelete: true,
+final remoteSource = AsyncPagedFitGridPlusDataSource(
+  columns: columns,
+  keyField: 'id',
+  initialPageSize: 25,
+  load: (FitGridPlusLoadOptions options) async {
+    final dxParams = options.toDevExtremeParams(searchableFields: ['customer']);
+    // or: final restParams = options.toRestQueryParameters();
+    final json = await fetchOrdersFromApi(dxParams);
+    return FitGridPlusLoadResult.fromJson(json);
+  },
+  insert: (values) async => apiInsert(values),
+  update: (key, values) async => apiUpdate(key, values),
+  remove: (key, row) async => apiDelete(key),
+);
+```
+
+For offline demos or tests, `AsyncPagedFitGridPlusDataSource.executeInMemoryServer(dataset, options, columns: columns)` evaluates search, nested `filterExpression`, sorting, summaries, and `skip`/`take`.
+
+---
+
+## 6. Editing Modes, Events API & Custom Column Editors
+
+### Modes (`FitGridPlusEditMode`)
+- `FitGridPlusEditMode.cell` — Inline cell editor (double-click, Enter, or `F2`).
+- `FitGridPlusEditMode.row` — Pinned action column with Save/Cancel/Edit/Delete draft state.
+- `FitGridPlusEditMode.form` — Modal `FitGridPlusFormDialog` popup (`FitGridPlusFormLayoutMode`: `row`, `wrap`, `grid`, `custom`).
+
+### Lifecycle Events (`FitGridPlusEvents`)
+```dart
+FitGridPlus(
+  controller: _controller,
+  dataSource: _dataSource,
+  events: FitGridPlusEvents(
+    onCellClick: (e) {},
+    onRowClick: (e) {},
+    onSelectionChanged: (e) {},
+    onFilterChanging: (e) {}, // cancelable
+    onFilterChanged: (e) {},
+    onColumnResized: (e) {},
+    onColumnMoved: (e) {},
+    onColumnVisibilityChanged: (e) {},
+    onSortingChanged: (e) {},
+    onGroupingChanged: (e) {},
+    onPageChanged: (e) {},
+    onEditingStart: (e) {
+      if (e.row['status'] == 'Completed') e.cancel = true;
+    },
+    onEditorPreparing: (e) {
+      if (e.field == 'subCategory') {
+        e.editorOptions = {'items': subCategoriesFor(e.row['category'])};
+      }
+    },
+    onRowValidating: (e) {
+      if (((e.newData['discount'] as num?) ?? 0) > 30) {
+        e.isValid = false;
+        e.brokenRules['discount'] = 'Discount cannot exceed 30%';
+      }
+    },
+    onSaving: (e) {}, // async cancelable
+    onRowUpdated: (e) {},
+    onEditCanceling: (e) {}, // async cancelable
+    onExporting: (e) {}, // async cancelable
+    onContentReady: () {},
   ),
 );
 ```
 
-### Editing Modes:
-- **`FitGridPlusEditingMode.cell`**: Double-click or select cell and press Enter. Commits on focus lost or Enter key.
-- **`FitGridPlusEditingMode.row`**: Injects a pinned action column with **Edit**, **Save** (disk), and **Cancel** buttons. Highlights draft modifications.
-- **`FitGridPlusEditingMode.form`**: Opens `FitGridPlusFormDialog` modal popup. Supports layout options: `wrap`, `grid`, and custom form cards.
+### Custom Column Editor (`customEditorBuilder` + `FitGridPlusEditorContext`)
+Works consistently across Cell, Row, and Form modes. `FitGrid` automatically hides a column's read-only `cellBuilder` while `FitGridCellEditor` is active on that cell and wraps editor content in a transparent `Material` so `InkWell`, `IconButton`, and `Slider` hit-test reliably.
+
+```dart
+FitGridPlusColumn(
+  field: 'rating',
+  title: 'Rating',
+  type: FitGridPlusColumnType.number,
+  editable: true,
+  cellBuilder: (context, row, rowIndex) => Center(
+    child: Text('${row['rating']} / 5'),
+  ),
+  customEditorBuilder: (context, ctx) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: List.generate(5, (i) {
+      final val = i + 1;
+      return InkWell(
+        onTap: () {
+          ctx.onChanged(val);
+          if (ctx.mode == FitGridPlusEditMode.cell) ctx.onCommit?.call();
+        },
+        child: Icon(
+          val <= ((ctx.value as num?)?.toInt() ?? 0)
+              ? Icons.star_rounded
+              : Icons.star_border_rounded,
+          size: 18,
+        ),
+      );
+    }),
+  ),
+);
+```
 
 ---
 
-## 6. Dynamic Pivot Grid & Canvas Split Charts
-
-Transform tabular data into multi-dimensional summary reports on the fly:
+## 7. Filter Builder, Filter Panel & Programmatic Filtering
 
 ```dart
-// Enable Pivot Mode with row/column dimensions and aggregations
-_controller.setPivotConfig(
-  FitGridPlusPivotConfig(
-    enabled: true,
-    rowDimensions: ['region', 'category'],
-    columnDimensions: ['quarter'],
-    values: [
-      FitGridPlusPivotValue(
-        field: 'sales',
-        aggregation: FitGridPlusPivotAggregation.sum,
-        title: 'Total Sales',
+FitGridPlus(
+  controller: _controller,
+  dataSource: _dataSource,
+  showFilterPanel: true,
+  showFilterBuilderButton: true,
+  filterSyncEnabled: true,
+  initialFilterValue: [
+    ['amount', '>', 500],
+    'and',
+    ['status', 'anyof', ['Delivered', 'Processing']],
+  ],
+  filterBuilderOptions: FitGridPlusFilterBuilderOptions(
+    customOperations: [
+      FitGridPlusCustomFilterOperation(
+        name: 'isZero',
+        caption: 'Is Zero',
+        dataTypes: const {FitGridPlusColumnType.number, FitGridPlusColumnType.currency},
+        hasValue: false,
+        calculateFilterExpression: (_, col) => [col.field, '=', 0],
       ),
     ],
-    showRowGrandTotals: true,
-    showColumnGrandTotals: true,
   ),
 );
 
-// Toggle side-by-side canvas chart
+// Programmatic data-source pre-filter (unaffected by UI Clear):
+_controller.filter([
+  ['amount', '>', 1000],
+  'and',
+  ['amount', '<=', 2000],
+]);
+final combined = _controller.getCombinedFilter();
+_controller.clearFilter('dataSource');
+```
+
+---
+
+## 8. Column Chooser, Reorder, Pinning & Persistence
+
+```dart
+// Interactive modal/fullscreen dialog (search, visibility, drag-reorder, pin left/right)
+await _controller.showColumnChooserDialog(context);
+
+// Programmatic API
+_controller.pinColumnLeft('customer');
+_controller.pinColumnRight('status');
+_controller.unpinColumn('status');
+_controller.reorderColumn(0, 3); // adjustForRemoval: false for onReorderItem
+_controller.setColumnOrder(['id', 'customer', 'amount', 'status']);
+_controller.resetColumnLayout();
+
+// Persists columnOrder, columnFreezes, widths, visibility, sort, filter, grouping
+final saved = _controller.exportSettings();
+_controller.restoreSettings(saved);
+```
+
+---
+
+## 9. Undo/Redo & Keyboard Navigation
+
+- Shortcuts enabled automatically when `enableUndoRedo: true` and editing is enabled:
+  - `Ctrl+Z` / `Cmd+Z` → `_controller.undo()`
+  - `Ctrl+Y` / `Ctrl+Shift+Z` / `Cmd+Shift+Z` → `_controller.redo()`
+  - `F2` / `Enter` → Activate editor on focused cell
+  - Arrow keys / `Tab` / `Shift+Tab` / `Home` / `End` / `PageUp` / `PageDown` / `Escape`
+- Programmatic API: `_controller.canUndo`, `_controller.canRedo`, `_controller.editHistory` (`FitGridPlusEditHistory`), `_controller.clearEditHistory()`.
+
+---
+
+## 10. Dynamic Pivot Grids & Charts
+
+```dart
+_controller.applyPivot(
+  FitGridPlusPivotConfig(
+    rowFields: const [
+      FitGridPlusPivotField(field: 'category', caption: 'Category', area: FitGridPlusPivotArea.row),
+    ],
+    columnFields: const [
+      FitGridPlusPivotField(field: 'region', caption: 'Region', area: FitGridPlusPivotArea.column),
+    ],
+    dataFields: const [
+      FitGridPlusPivotField(
+        field: 'revenue',
+        caption: 'Revenue',
+        area: FitGridPlusPivotArea.data,
+        aggregation: FitGridPlusPivotAggregation.sum,
+      ),
+    ],
+    showRowTotals: true,
+    showChart: true,
+    chartType: FitGridPlusPivotChartType.column,
+  ),
+);
 _controller.togglePivotChart();
+_controller.clearPivot();
 ```
 
 ---
 
-## 7. Hierarchical Grouping & Drag-and-Drop Panel
+## 11. Localization (`FitGridPlusStrings` / `FitGridPlusLocalizations`)
 
 ```dart
-// Programmatically group by one or more fields
-_controller.setGrouping(['region', 'department']);
-
-// Expand or collapse specific group keys
-_controller.toggleGroupExpansion('North');
-
-// Remove grouping
-_controller.removeGroup('region');
-_controller.clearGrouping();
-```
-
----
-
-## 8. Rectangular Range Selection & Summary Stats
-
-Users can drag across cells to select rectangular ranges. Access range metrics programmatically:
-
-```dart
-final range = _controller.selectedRange;
-if (range != null) {
-  final summary = _controller.calculateRangeSummary(range);
-  print('Sum: ${summary.sum}, Avg: ${summary.avg}, Count: ${summary.count}');
-}
-
-// Copy range to system clipboard as TSV
-await _controller.copySelectionToClipboard();
-```
-
----
-
-## 9. Mobile Responsive Card / Feed View
-
-FitGrid Plus automatically adapts to mobile screens or allows manual 1-tap view toggling:
-
-```dart
-// Switch view modes
-_controller.setViewMode(FitGridPlusViewMode.card);
-
-// Custom card configuration
+// Per-grid (built-in German translation included):
 FitGridPlus(
   controller: _controller,
   dataSource: _dataSource,
-  cardViewOptions: FitGridPlusCardViewOptions(
-    primaryField: 'customer',
-    subtitleField: 'region',
-    badgeField: 'status',
-    enableSwipeActions: true, // Swipe right to edit, swipe left to delete
-  ),
+  strings: const FitGridPlusStringsDe(),
+);
+
+// App-wide delegate:
+MaterialApp(
+  localizationsDelegates: [
+    FitGridPlusStringsDelegate((locale) => switch (locale.languageCode) {
+      'de' => const FitGridPlusStringsDe(),
+      _ => const FitGridPlusStrings(),
+    }),
+  ],
 );
 ```
 
----
-
-## 10. Data Import, Export & Cleaning
-
-### Pure-Dart Excel & CSV Export:
-```dart
-// Export full dataset or filtered rows to native Excel file
-await _controller.exportToExcel(fileName: 'sales_report.xlsx');
-
-// Export to CSV
-await _controller.exportToCsv(fileName: 'sales_report.csv');
-```
-
-### Pure-Dart File Ingestion:
-```dart
-// Parse raw CSV or TSV string into dynamic columns & records
-final result = FitGridPlusDelimitedTableParser.parse(csvContent);
-_controller.setDynamicData(columns: result.columns, rows: result.rows);
-
-// Ingest multi-sheet Excel file bytes
-final workbook = FitGridPlusExcelTableParser.parseBytes(excelFileBytes);
-final sheet = workbook.sheets.first;
-_controller.setDynamicData(columns: sheet.columns, rows: sheet.rows);
-```
-
-### Deterministic Data Auditor:
-```dart
-final auditReport = FitGridPlusDataAuditor.analyze(rows: _data, columns: _columns);
-print('Quality Score: ${auditReport.overallScore}/100');
-
-// 1-Click clean anomalies (strip whitespace, fill defaults, fix types)
-final cleanedRows = FitGridPlusDataCleaner.cleanAll(
-  rows: _data,
-  columns: _columns,
-  report: auditReport,
-);
-```
+Extend `FitGridPlusStrings` (which extends core `FitGridStrings`) and override only the getters you need.
 
 ---
 
-## 11. State Persistence (`autoSave`)
+## 12. Pure-Dart Excel / CSV I/O, Grouping, Range Selection, Card Feed & Auditing
 
-FitGrid Plus supports automatic persistence of column widths, visibility, sorting, grouping, and active filters via `shared_preferences`:
-
-```dart
-FitGridPlus(
-  controller: _controller,
-  dataSource: _dataSource,
-  autoSave: true, // Persists user customizations across app restarts
-  storageKey: 'user_orders_grid_v1',
-);
-```
+- **Excel & CSV Export/Import**:
+  ```dart
+  await _controller.exportTableWithSaveDialog(fileName: 'orders'); // .xlsx
+  final csv = _controller.exportCsv(filteredOnly: true); // RFC-4180 String
+  await _controller.exportCsvWithSaveDialog(fileName: 'orders'); // .csv
+  final sheet = await _controller.importExcel(context: context);
+  final parsed = DelimitedTableParser.parse(csvText);
+  final wb = FitGridPlusExcelParser.parseBytes(xlsxBytes);
+  final md = MarkdownTableExtractor.extractFirst(markdownText);
+  ```
+- **Grouping**: `_controller.setGrouping(['region'])`, `_controller.clearGrouping()`, `_controller.toggleGroupPanel()`.
+- **Mobile Card Feed**: `_controller.setViewMode(FitGridPlusViewMode.card)` with `FitGridPlusCardViewOptions(primaryField:, subtitleField:, badgeField:, enableSwipeActions:)`.
+- **Range Selection**: `cellSelection: true`, `showSelectionStatusBar: true`, `_controller.calculateSelectedRangeSummary()`.
+- **Data Quality Auditor & Cleaner**: `FitGridPlusDataCleaner.audit(rows: rows, columns: columns)` and `FitGridPlusDataCleaner.applyRemediation(...)`.
 
 ---
 
-## 12. Best Practices for Coding Agents
+## 13. Critical Rules for Coding Agents
 
-1. **Pure UI / Zero AI Overhead**: Never introduce `dart_mcp_core`, LLM prompts, or AI agent tool wrappers into `fitgrid_plus`. For AI agent-driven data grids, recommend consuming `ai_grid` which builds on top of `fitgrid_plus`.
-2. **Material UI Import**: Always import `package:material_ui/material_ui.dart` instead of legacy unbundled material components.
-3. **Controller Lifecycle**: Always dispose `FitGridPlusController` in `State.dispose()`.
-4. **Column Naming**: Keep `field` alphanumeric without special punctuation (e.g. `order_id`, `customerName`).
-5. **Readonly Datasets**: When creating read-only showcase or dynamic tables, set `allowEditing: false` on `FitGridPlusEditingOptions` to suppress all inline editors and action buttons.
-
+1. **Zero AI/MCP imports** inside `fitgrid_plus`.
+2. **Always import `package:material_ui/material_ui.dart`**.
+3. **WASM safety**: Never introduce unconditional `dart:io` imports under `lib/`.
+4. **Always dispose** `FitGridPlusController` and data sources in `State.dispose()`.
+5. **Format & verify**: Run `dart format .`, `flutter analyze --no-pub`, and `flutter test --no-pub`.

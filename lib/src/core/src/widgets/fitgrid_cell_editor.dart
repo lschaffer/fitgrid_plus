@@ -158,7 +158,7 @@ class _FitGridCellEditorState<T> extends State<FitGridCellEditor<T>> {
           width: 2,
         ),
       ),
-      child: editorContent,
+      child: Material(type: MaterialType.transparency, child: editorContent),
     );
 
     final content = _error != null

@@ -25,6 +25,7 @@ export 'src/enterprise/models/fitgrid_plus_context_action.dart';
 export 'src/enterprise/models/fitgrid_plus_data_auditor.dart';
 export 'src/enterprise/models/fitgrid_plus_data_source.dart';
 export 'src/enterprise/models/fitgrid_plus_dynamic_datasource.dart';
+export 'src/enterprise/models/fitgrid_plus_edit_history.dart';
 export 'src/enterprise/models/fitgrid_plus_editing_options.dart';
 export 'src/enterprise/models/fitgrid_plus_events.dart';
 export 'src/enterprise/models/fitgrid_plus_filter_builder_options.dart';
@@ -32,6 +33,7 @@ export 'src/enterprise/models/fitgrid_plus_filter_expression.dart';
 export 'src/enterprise/models/fitgrid_plus_master_detail.dart';
 export 'src/enterprise/models/fitgrid_plus_pivot.dart';
 export 'src/enterprise/models/fitgrid_plus_range_summary.dart';
+export 'src/enterprise/models/fitgrid_plus_typed_data_source.dart';
 export 'src/enterprise/models/fitgrid_plus_view_mode.dart';
 
 // -----------------------------------------------------------------------------
@@ -53,6 +55,7 @@ export 'src/enterprise/data/markdown_table_extractor.dart';
 // -----------------------------------------------------------------------------
 export 'src/enterprise/config/fitgrid_plus_dynamic_storage.dart';
 export 'src/enterprise/config/fitgrid_plus_settings_storage.dart';
+export 'src/enterprise/theme/fitgrid_plus_localizations.dart';
 export 'src/enterprise/theme/fitgrid_plus_theme.dart';
 
 // -----------------------------------------------------------------------------
@@ -60,6 +63,7 @@ export 'src/enterprise/theme/fitgrid_plus_theme.dart';
 // -----------------------------------------------------------------------------
 export 'src/enterprise/widgets/fitgrid_plus.dart';
 export 'src/enterprise/widgets/fitgrid_plus_card_view.dart';
+export 'src/enterprise/widgets/fitgrid_plus_column_chooser_dialog.dart';
 export 'src/enterprise/widgets/fitgrid_plus_column_editor_dialog.dart';
 export 'src/enterprise/widgets/fitgrid_plus_columns_editor_dialog.dart';
 export 'src/enterprise/widgets/fitgrid_plus_context_menu.dart';

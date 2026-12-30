@@ -268,7 +268,8 @@ class _FitGridPlusColumnsEditorDialogState
       validator: originalCol?.validator,
       onChanged: originalCol?.onChanged,
       editorBuilder: originalCol?.editorBuilder,
-      aggregateType: originalCol?.aggregateType ?? FitGridPlusAggregateType.none,
+      aggregateType:
+          originalCol?.aggregateType ?? FitGridPlusAggregateType.none,
       numberFormat: originalCol?.numberFormat,
       selectOptions: originalCol?.selectOptions,
       cellBuilder: originalCol?.cellBuilder,
@@ -684,13 +685,8 @@ class _FitGridPlusColumnsEditorDialogState
 
     Widget buildToolbar() {
       return Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 8,
-        ),
-        color: isDark
-            ? const Color(0xFF25252E)
-            : const Color(0xFFF8FAFC),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        color: isDark ? const Color(0xFF25252E) : const Color(0xFFF8FAFC),
         child: Row(
           children: [
             FilledButton.icon(
@@ -705,10 +701,7 @@ class _FitGridPlusColumnsEditorDialogState
                 ),
               ),
               icon: const Icon(Icons.add, size: 16),
-              label: const Text(
-                'Add Column',
-                style: TextStyle(fontSize: 12.5),
-              ),
+              label: const Text('Add Column', style: TextStyle(fontSize: 12.5)),
               onPressed: _isSaving ? null : _handleAddColumn,
             ),
             const SizedBox(width: 8),
@@ -724,10 +717,7 @@ class _FitGridPlusColumnsEditorDialogState
                 ),
               ),
               icon: const Icon(Icons.restart_alt_rounded, size: 16),
-              label: const Text(
-                'Reset',
-                style: TextStyle(fontSize: 12),
-              ),
+              label: const Text('Reset', style: TextStyle(fontSize: 12)),
               onPressed: _isSaving ? null : _handleReset,
             ),
             if (!isMobile) ...[

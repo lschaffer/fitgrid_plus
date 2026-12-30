@@ -4,8 +4,11 @@ A high-performance, enterprise-grade virtualized canvas **DataGrid** for Flutter
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-tealkit.dev%2Ffitgrid__plus-007acc?style=for-the-badge&logo=flutter&logoColor=white)](https://tealkit.dev/fitgrid_plus/)
 [![pub package](https://img.shields.io/pub/v/fitgrid_plus.svg)](https://pub.dev/packages/fitgrid_plus)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![WASM Ready](https://img.shields.io/badge/WebAssembly-WASM%20Ready-success.svg)](https://flutter.dev/to/wasm)
 
-🌐 **Try the Live Online Demo**: [https://tealkit.dev/fitgrid_plus/](https://tealkit.dev/fitgrid_plus/)
+🌐 **Try the Live Online Demo**: [https://tealkit.dev/fitgrid_plus/](https://tealkit.dev/fitgrid_plus/) — jump straight to:
+[Pivot Grid](https://tealkit.dev/fitgrid_plus/?demo=pivot) · [Filter Builder](https://tealkit.dev/fitgrid_plus/?demo=filter_builder) · [Events & Custom Editors](https://tealkit.dev/fitgrid_plus/?demo=events) · [v1.0 Typed Models / Undo / i18n](https://tealkit.dev/fitgrid_plus/?demo=v1_productivity) · [Async Remote Store](https://tealkit.dev/fitgrid_plus/?demo=async) · [Excel Import](https://tealkit.dev/fitgrid_plus/?demo=excel) · [Mobile Cards](https://tealkit.dev/fitgrid_plus/?demo=cards)
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/lschaffer/fitgrid_plus/main/fitgrid_plus_example.gif" alt="FitGrid Plus Enterprise DataGrid Demo" width="100%" />
@@ -55,21 +58,48 @@ A high-performance, enterprise-grade virtualized canvas **DataGrid** for Flutter
   - Unified `FitGridPlusEvents` callbacks for clicks, selection, focus, sorting, grouping, filtering, paging, export, and full cancelable editing/validation lifecycles across Cell, Row, and Form modes.
   - `FitGridPlusColumn.customEditorBuilder` with `FitGridPlusEditorContext` and `onEditorPreparing` for dynamic cascading options and typed cell commits.
 - **💾 Layout & State Persistence**:
-  - Automatically saves and restores column order, column widths, visibility, grouping, filters, and sort orders via `SharedPreferences`.
+  - Automatically saves and restores column order, column widths, visibility, pinning, grouping, filters, and sort orders via `SharedPreferences`.
+- **🧩 Typed Models, Undo/Redo, Column Chooser, CSV & i18n (`v1.0.0`)**:
+  - Two-way `TypedFitGridPlusDataSource<T>` binding domain classes directly to the grid.
+  - Interactive **Column Chooser & Pinning** dialog (`showColumnChooserDialog`) with drag-to-reorder and left/right pin toggles.
+  - Full edit **Undo / Redo** (`Ctrl+Z` / `Ctrl+Y`) across cell edits, row updates, inserts, and deletes, plus **`F2`** keyboard edit activation.
+  - Pluggable localization via `FitGridPlusStrings`, `FitGridPlusLocalizations`, `FitGridPlusStringsDelegate`, and built-in German (`FitGridPlusStringsDe`).
+  - RFC-4180 pure-Dart **CSV export** alongside `.xlsx` Excel export.
+
+---
+
+## 📊 Why `fitgrid_plus`?
+
+| Capability | `fitgrid_plus` | `syncfusion_flutter_datagrid` | `pluto_grid` / `trina_grid` | `data_table_2` |
+|---|:---:|:---:|:---:|:---:|
+| **License** | **MIT (Free commercial)** | Commercial / Community | MIT | BSD-3 |
+| **Rendering Engine** | **Direct Canvas (~3ms)** | Widget / Virtualized | Widget Tree | Widget Tree |
+| **Web & WASM Ready** | ✅ | ✅ | ✅ | ✅ |
+| **Dynamic Pivot Grid + Charts** | ✅ Built-in | ❌ Separate | ❌ | ❌ |
+| **Visual Filter Builder & Panel** | ✅ Built-in | ❌ | ❌ | ❌ |
+| **Editing Modes (Cell / Row / Form)** | ✅ All 3 | Cell only | Cell / Row | Custom |
+| **Typed DataSource + Undo/Redo** | ✅ Built-in | Partial | Partial | Manual |
+| **Pure-Dart Excel (.xlsx) & CSV I/O** | ✅ Built-in | Separate pkg | CSV only | ❌ |
+| **Mobile Card Feed View** | ✅ Built-in | ❌ | ❌ | ❌ |
 
 ---
 
 ## 📦 Installation
 
-Add `fitgrid_plus` to your `pubspec.yaml`:
+Add `fitgrid_plus` from pub.dev:
+
+```bash
+flutter pub add fitgrid_plus
+```
+
+Or add it to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
   flutter:
     sdk: flutter
-  fitgrid_plus:
-    path: path/to/fitgrid_plus # or git / pub version
-  material_ui: ^1.8.0
+  fitgrid_plus: ^1.0.1
+  material_ui: ^1.14.0
 ```
 
 ---
@@ -77,8 +107,8 @@ dependencies:
 ## 🚀 Quick Start
 
 ```dart
-import 'package:flutter/material.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   runApp(const MyApp());
@@ -347,11 +377,49 @@ FitGridPlus(
 
 ---
 
+## 🧩 Typed DataSource, Column Chooser, Undo/Redo & Localization (`v1.0.0`)
+
+```dart
+// 1. Bind strongly typed models directly with two-way sync
+final dataSource = TypedFitGridPlusDataSource<Order>(
+  columns: columns,
+  items: orders,
+  idOf: (o) => o.id,
+  toMap: (o) => {'id': o.id, 'customer': o.customer, 'amount': o.amount},
+  fromMap: (map, prev) => Order(
+    id: (map['id'] as num).toInt(),
+    customer: map['customer'].toString(),
+    amount: (map['amount'] as num).toDouble(),
+  ),
+  onItemsChanged: (updated) => debugPrint('Synced ${updated.length} models'),
+);
+
+// 2. Column Chooser & Pinning, Undo/Redo, and i18n strings
+FitGridPlus(
+  controller: _controller,
+  dataSource: dataSource,
+  showColumnChooserButton: true,
+  enableUndoRedo: true,
+  strings: const FitGridPlusStringsDe(), // or custom FitGridPlusStrings
+);
+
+// 3. Programmatic helpers
+_controller.pinColumnLeft('customer');
+_controller.undo(); // Ctrl+Z / Cmd+Z
+_controller.redo(); // Ctrl+Y / Ctrl+Shift+Z
+final csv = _controller.exportCsv(filteredOnly: true);
+```
+
+---
+
 ## 🤖 Agent Skills / AI Coding Assistants
 
-`fitgrid_plus` includes a built-in coding agent skill specification located at [`.agents/skills/fitgrid-plus/SKILL.md`](.agents/skills/fitgrid-plus/SKILL.md).
+`fitgrid_plus` ships up-to-date `v1.0.0` coding agent guides and skills for instant, zero-hallucination API discovery:
 
-Coding assistants such as **Antigravity**, **Claude Code**, **Cursor**, **Windsurf**, and **Roo Code** can automatically discover and read this skill to get comprehensive integration patterns, DevExtreme editing setup, dynamic pivot grid configurations, and architectural best practices with zero hallucination.
+- **Published Package Skill (`pub.dev`)**: [`skills/fitgrid-plus/SKILL.md`](skills/fitgrid-plus/SKILL.md)
+- **Antigravity / Codex / Cursor / Windsurf / Roo**: [`.agents/skills/fitgrid-plus/SKILL.md`](.agents/skills/fitgrid-plus/SKILL.md)
+- **Claude Code**: [`CLAUDE.md`](CLAUDE.md) and [`.claude/skills/fitgrid-plus/SKILL.md`](.claude/skills/fitgrid-plus/SKILL.md)
+- **Universal Repo Overview**: [`AGENTS.md`](AGENTS.md)
 
 ---
 

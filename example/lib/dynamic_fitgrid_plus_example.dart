@@ -1,4 +1,5 @@
 import 'utils/source_launcher.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
 
@@ -26,7 +27,8 @@ class _DynamicFitGridPlusExamplePageState
   late final FitGridPlusController _controller;
   FitGridPlusDataSource? _dataSource;
 
-  static const String _sampleCsv = '''Employee ID,Full Name,Department,Salary,Hire Date,Active
+  static const String _sampleCsv =
+      '''Employee ID,Full Name,Department,Salary,Hire Date,Active
 EMP-101,Alice Johnson,Engineering,125000,2022-03-15,true
 EMP-102,Bob Smith,Marketing,85000,2021-06-01,true
 EMP-103,Charlie Davis,Engineering,135000,2020-01-10,true
@@ -79,9 +81,7 @@ data:
 
   void _loadInitialDelimitedData() {
     final parsed = DelimitedTableParser.parse(_sampleCsv);
-    final columns = parsed.columns
-        .map((c) => c.toFitGridPlusColumn())
-        .toList();
+    final columns = parsed.columns.map((c) => c.toFitGridPlusColumn()).toList();
 
     final ds = LocalFitGridPlusDataSource(
       columns: columns,
@@ -140,7 +140,9 @@ data:
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Loaded Markdown Server Metrics table!')),
+          const SnackBar(
+            content: Text('Loaded Markdown Server Metrics table!'),
+          ),
         );
       }
     }
@@ -201,11 +203,17 @@ data:
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.cloud_download_rounded, color: theme.colorScheme.primary, size: 22),
+                      Icon(
+                        Icons.cloud_download_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 22,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Dynamic Ingestion DataGrid',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
@@ -227,10 +235,12 @@ data:
                   FilledButton.tonalIcon(
                     icon: const Icon(Icons.tune_rounded, size: 16),
                     label: const Text('Edit Columns'),
-                    onPressed: () => _controller.showColumnsEditorDialog(context),
+                    onPressed: () =>
+                        _controller.showColumnsEditorDialog(context),
                   ),
                   const ExampleSourceButton(
-                    relativeFilePath: 'example/lib/dynamic_fitgrid_plus_example.dart',
+                    relativeFilePath:
+                        'example/lib/dynamic_fitgrid_plus_example.dart',
                   ),
                 ],
               ),
@@ -238,7 +248,8 @@ data:
             Expanded(
               child: FitGridPlus(
                 controller: _controller,
-                dataSource: _dataSource ??
+                dataSource:
+                    _dataSource ??
                     _controller.dataSource ??
                     LocalFitGridPlusDataSource(
                       columns: const [],
@@ -261,4 +272,3 @@ data:
     );
   }
 }
-

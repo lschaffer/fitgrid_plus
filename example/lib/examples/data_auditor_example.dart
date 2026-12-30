@@ -1,4 +1,5 @@
 import '../utils/source_launcher.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
 
@@ -80,17 +81,76 @@ class _DataAuditorExamplePageState extends State<DataAuditorExamplePage> {
 
     // Intentional data quality issues: duplicates, trailing spaces, dirty currency strings, mixed dates
     final dirtyRows = [
-      {'order_id': 'ORD-101', 'order_date': '2026-01-15', 'customer': 'Acme Inc.', 'revenue': 1420.50, 'discount': 0.05, 'status': 'Shipped'},
-      {'order_id': 'ORD-101', 'order_date': '2026-01-15', 'customer': 'Acme Inc.', 'revenue': 1420.50, 'discount': 0.05, 'status': 'Shipped'}, // Duplicate
-      {'order_id': 'ORD-102', 'order_date': '15/02/2026', 'customer': '  Beta Global  ', 'revenue': '\$ 2,350.00', 'discount': 0.10, 'status': 'Delivered'}, // Whitespace & dirty currency & non-iso date
-      {'order_id': 'ORD-103', 'order_date': '2026-02-20', 'customer': 'Gamma Corp', 'revenue': 980.00, 'discount': 0.0, 'status': 'Pending'},
-      {'order_id': 'ORD-104', 'order_date': 'March 5, 2026', 'customer': 'Delta Ltd  ', 'revenue': 3400.00, 'discount': 0.15, 'status': 'Shipped'}, // Date & space
-      {'order_id': 'ORD-105', 'order_date': '2026-03-10', 'customer': 'Epsilon Systems', 'revenue': '4,500.50 EUR', 'discount': 0.05, 'status': 'Delivered'}, // Dirty number
-      {'order_id': 'ORD-106', 'order_date': '2026-03-12', 'customer': 'Zeta Partners', 'revenue': 850.00, 'discount': null, 'status': 'Processing'}, // Missing value
-      {'order_id': 'ORD-107', 'order_date': '2026-03-18', 'customer': 'Eta Dynamics', 'revenue': 125000.00, 'discount': 0.20, 'status': 'Shipped'}, // Statistical Outlier
+      {
+        'order_id': 'ORD-101',
+        'order_date': '2026-01-15',
+        'customer': 'Acme Inc.',
+        'revenue': 1420.50,
+        'discount': 0.05,
+        'status': 'Shipped',
+      },
+      {
+        'order_id': 'ORD-101',
+        'order_date': '2026-01-15',
+        'customer': 'Acme Inc.',
+        'revenue': 1420.50,
+        'discount': 0.05,
+        'status': 'Shipped',
+      }, // Duplicate
+      {
+        'order_id': 'ORD-102',
+        'order_date': '15/02/2026',
+        'customer': '  Beta Global  ',
+        'revenue': '\$ 2,350.00',
+        'discount': 0.10,
+        'status': 'Delivered',
+      }, // Whitespace & dirty currency & non-iso date
+      {
+        'order_id': 'ORD-103',
+        'order_date': '2026-02-20',
+        'customer': 'Gamma Corp',
+        'revenue': 980.00,
+        'discount': 0.0,
+        'status': 'Pending',
+      },
+      {
+        'order_id': 'ORD-104',
+        'order_date': 'March 5, 2026',
+        'customer': 'Delta Ltd  ',
+        'revenue': 3400.00,
+        'discount': 0.15,
+        'status': 'Shipped',
+      }, // Date & space
+      {
+        'order_id': 'ORD-105',
+        'order_date': '2026-03-10',
+        'customer': 'Epsilon Systems',
+        'revenue': '4,500.50 EUR',
+        'discount': 0.05,
+        'status': 'Delivered',
+      }, // Dirty number
+      {
+        'order_id': 'ORD-106',
+        'order_date': '2026-03-12',
+        'customer': 'Zeta Partners',
+        'revenue': 850.00,
+        'discount': null,
+        'status': 'Processing',
+      }, // Missing value
+      {
+        'order_id': 'ORD-107',
+        'order_date': '2026-03-18',
+        'customer': 'Eta Dynamics',
+        'revenue': 125000.00,
+        'discount': 0.20,
+        'status': 'Shipped',
+      }, // Statistical Outlier
     ];
 
-    final ds = LocalFitGridPlusDataSource(columns: columns, initialData: dirtyRows);
+    final ds = LocalFitGridPlusDataSource(
+      columns: columns,
+      initialData: dirtyRows,
+    );
     _controller.attach(columns: columns, dataSource: ds);
     _runAudit();
   }
@@ -167,15 +227,24 @@ class _DataAuditorExamplePageState extends State<DataAuditorExamplePage> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.health_and_safety_rounded, color: scoreColor, size: 22),
+                      Icon(
+                        Icons.health_and_safety_rounded,
+                        color: scoreColor,
+                        size: 22,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Data Quality Auditor & Cleaner',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: scoreColor.withAlpha(30),
                           borderRadius: BorderRadius.circular(12),
@@ -208,7 +277,8 @@ class _DataAuditorExamplePageState extends State<DataAuditorExamplePage> {
                     onPressed: _openAuditorDialog,
                   ),
                   const ExampleSourceButton(
-                    relativeFilePath: 'example/lib/examples/data_auditor_example.dart',
+                    relativeFilePath:
+                        'example/lib/examples/data_auditor_example.dart',
                   ),
                 ],
               ),
@@ -228,4 +298,3 @@ class _DataAuditorExamplePageState extends State<DataAuditorExamplePage> {
     );
   }
 }
-

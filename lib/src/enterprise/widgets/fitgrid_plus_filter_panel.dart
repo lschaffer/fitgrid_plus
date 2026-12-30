@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controllers/fitgrid_plus_controller.dart';
 import '../models/fitgrid_plus_events.dart';
+import '../theme/fitgrid_plus_localizations.dart';
 import '../theme/fitgrid_plus_theme.dart';
 
 /// Bottom Filter Panel displaying the active filter expression, enable/disable
@@ -9,13 +10,11 @@ import '../theme/fitgrid_plus_theme.dart';
 class FitGridPlusFilterPanel extends StatelessWidget {
   final FitGridPlusController controller;
 
-  const FitGridPlusFilterPanel({
-    super.key,
-    required this.controller,
-  });
+  const FitGridPlusFilterPanel({super.key, required this.controller});
 
   @override
   Widget build(BuildContext context) {
+    final strings = FitGridPlusLocalizations.of(context);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final colorScheme = theme.colorScheme;
@@ -37,9 +36,15 @@ class FitGridPlusFilterPanel extends StatelessWidget {
         final hasFilter = controller.hasFilterBuilderExpression;
         final isEnabled = controller.filterEnabled;
         final panelOptions = controller.filterPanelOptions;
+        final createText = panelOptions.createFilterText == 'Create Filter'
+            ? strings.createFilter
+            : panelOptions.createFilterText;
+        final clearText = panelOptions.clearFilterText == 'Clear'
+            ? strings.clear
+            : panelOptions.clearFilterText;
         final displayText = hasFilter
             ? controller.formatFilterDisplayText()
-            : panelOptions.createFilterText;
+            : createText;
 
         final activeColor = isEnabled
             ? colorScheme.primary
@@ -50,23 +55,26 @@ class FitGridPlusFilterPanel extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
             color: panelBg,
-            border: Border(
-              top: BorderSide(color: borderCol, width: 1),
-            ),
+            border: Border(top: BorderSide(color: borderCol, width: 1)),
           ),
           child: Row(
             children: [
               if (hasFilter) ...[
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: Checkbox(
-                    value: isEnabled,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.compact,
-                    onChanged: (v) => controller.setFilterEnabled(
-                      v ?? true,
-                      source: FitGridPlusFilterSource.filterPanel,
+                Tooltip(
+                  message: isEnabled
+                      ? strings.disableFilterTooltip
+                      : strings.enableFilterTooltip,
+                  child: SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: Checkbox(
+                      value: isEnabled,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                      onChanged: (v) => controller.setFilterEnabled(
+                        v ?? true,
+                        source: FitGridPlusFilterSource.filterPanel,
+                      ),
                     ),
                   ),
                 ),
@@ -74,9 +82,7 @@ class FitGridPlusFilterPanel extends StatelessWidget {
               ],
               Expanded(
                 child: Tooltip(
-                  message: hasFilter
-                      ? displayText
-                      : 'Open Filter Builder',
+                  message: hasFilter ? displayText : strings.openFilterBuilder,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(4),
                     onTap: () => controller.showFilterBuilderDialog(context),
@@ -124,22 +130,25 @@ class FitGridPlusFilterPanel extends StatelessWidget {
               ),
               if (hasFilter && panelOptions.showClearButton) ...[
                 const SizedBox(width: 8),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
+                Tooltip(
+                  message: strings.clearFilterTooltip,
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      minimumSize: const Size(0, 28),
                     ),
-                    minimumSize: const Size(0, 28),
-                  ),
-                  onPressed: () => controller.clearFilter(
-                    'builder',
-                    FitGridPlusFilterSource.filterPanel,
-                  ),
-                  child: Text(
-                    panelOptions.clearFilterText,
-                    style: const TextStyle(fontSize: 12.5),
+                    onPressed: () => controller.clearFilter(
+                      'builder',
+                      FitGridPlusFilterSource.filterPanel,
+                    ),
+                    child: Text(
+                      clearText,
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
                   ),
                 ),
               ],

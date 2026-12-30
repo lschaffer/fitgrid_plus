@@ -13,12 +13,19 @@ import '../models/fitgrid_plus_dynamic_datasource.dart';
 class FitGridPlusDatasourceManagerDialog extends StatefulWidget {
   final FitGridPlusController controller;
 
-  const FitGridPlusDatasourceManagerDialog({super.key, required this.controller});
+  const FitGridPlusDatasourceManagerDialog({
+    super.key,
+    required this.controller,
+  });
 
-  static Future<void> show(BuildContext context, FitGridPlusController controller) {
+  static Future<void> show(
+    BuildContext context,
+    FitGridPlusController controller,
+  ) {
     return showDialog<void>(
       context: context,
-      builder: (ctx) => FitGridPlusDatasourceManagerDialog(controller: controller),
+      builder: (ctx) =>
+          FitGridPlusDatasourceManagerDialog(controller: controller),
     );
   }
 
@@ -101,7 +108,9 @@ class _FitGridPlusDatasourceManagerDialogState
   }
 
   Future<void> _handleExportYaml(FitGridPlusDynamicDescriptor desc) async {
-    final yamlString = await FitGridPlusDynamicStorage.exportBundleYaml(desc.name);
+    final yamlString = await FitGridPlusDynamicStorage.exportBundleYaml(
+      desc.name,
+    );
     if (yamlString != null && mounted) {
       try {
         final bytes = utf8.encode(yamlString);
@@ -151,7 +160,9 @@ class _FitGridPlusDatasourceManagerDialogState
         final content = await file.xFile.readAsString();
 
         if (content.isNotEmpty) {
-          final desc = await FitGridPlusDynamicStorage.importBundleYaml(content);
+          final desc = await FitGridPlusDynamicStorage.importBundleYaml(
+            content,
+          );
           await _loadList();
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(

@@ -1,4 +1,5 @@
 import '../utils/source_launcher.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
 
@@ -43,9 +44,7 @@ class _MobileCardViewExamplePageState extends State<MobileCardViewExamplePage> {
     _controller.setViewMode(FitGridPlusViewMode.card);
 
     _controller.setEditingOptions(
-      const FitGridPlusEditingOptions(
-        enabled: false,
-      ),
+      const FitGridPlusEditingOptions(enabled: false),
     );
   }
 
@@ -81,30 +80,42 @@ class _MobileCardViewExamplePageState extends State<MobileCardViewExamplePage> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.view_agenda_rounded, color: theme.colorScheme.primary, size: 22),
+                      Icon(
+                        Icons.view_agenda_rounded,
+                        color: theme.colorScheme.primary,
+                        size: 22,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Mobile Card / Feed Responsive View',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ],
                   ),
                   ListenableBuilder(
                     listenable: _controller,
                     builder: (context, _) {
-                      final isCard = _controller.viewMode == FitGridPlusViewMode.card;
+                      final isCard =
+                          _controller.viewMode == FitGridPlusViewMode.card;
                       return FilledButton.tonalIcon(
                         icon: Icon(
-                          isCard ? Icons.table_chart_outlined : Icons.view_agenda_outlined,
+                          isCard
+                              ? Icons.table_chart_outlined
+                              : Icons.view_agenda_outlined,
                           size: 16,
                         ),
-                        label: Text(isCard ? 'Switch to DataGrid' : 'Switch to Card Feed'),
+                        label: Text(
+                          isCard ? 'Switch to DataGrid' : 'Switch to Card Feed',
+                        ),
                         onPressed: _controller.toggleViewMode,
                       );
                     },
                   ),
                   const ExampleSourceButton(
-                    relativeFilePath: 'example/lib/examples/mobile_card_view_example.dart',
+                    relativeFilePath:
+                        'example/lib/examples/mobile_card_view_example.dart',
                   ),
                 ],
               ),
@@ -129,4 +140,3 @@ class _MobileCardViewExamplePageState extends State<MobileCardViewExamplePage> {
     );
   }
 }
-

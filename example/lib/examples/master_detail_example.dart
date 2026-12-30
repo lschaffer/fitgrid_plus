@@ -1,4 +1,5 @@
 import '../utils/source_launcher.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
 
@@ -74,8 +75,18 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
         'total_amount': 4580.0,
         'status': 'Delivered',
         'items': [
-          {'item_name': 'Ultra HD Monitor 32"', 'qty': 2, 'unit_price': 890.0, 'subtotal': 1780.0},
-          {'item_name': 'Ergonomic Desk Pro', 'qty': 2, 'unit_price': 1400.0, 'subtotal': 2800.0},
+          {
+            'item_name': 'Ultra HD Monitor 32"',
+            'qty': 2,
+            'unit_price': 890.0,
+            'subtotal': 1780.0,
+          },
+          {
+            'item_name': 'Ergonomic Desk Pro',
+            'qty': 2,
+            'unit_price': 1400.0,
+            'subtotal': 2800.0,
+          },
         ],
       },
       {
@@ -85,8 +96,18 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
         'total_amount': 2150.0,
         'status': 'In Transit',
         'items': [
-          {'item_name': 'Mechanical Keyboards', 'qty': 10, 'unit_price': 115.0, 'subtotal': 1150.0},
-          {'item_name': 'Precision Mice', 'qty': 10, 'unit_price': 100.0, 'subtotal': 1000.0},
+          {
+            'item_name': 'Mechanical Keyboards',
+            'qty': 10,
+            'unit_price': 115.0,
+            'subtotal': 1150.0,
+          },
+          {
+            'item_name': 'Precision Mice',
+            'qty': 10,
+            'unit_price': 100.0,
+            'subtotal': 1000.0,
+          },
         ],
       },
       {
@@ -96,8 +117,18 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
         'total_amount': 12400.0,
         'status': 'Processing',
         'items': [
-          {'item_name': 'Rack Server RX-800', 'qty': 2, 'unit_price': 5200.0, 'subtotal': 10400.0},
-          {'item_name': 'Optical SFP+ Modules', 'qty': 8, 'unit_price': 250.0, 'subtotal': 2000.0},
+          {
+            'item_name': 'Rack Server RX-800',
+            'qty': 2,
+            'unit_price': 5200.0,
+            'subtotal': 10400.0,
+          },
+          {
+            'item_name': 'Optical SFP+ Modules',
+            'qty': 8,
+            'unit_price': 250.0,
+            'subtotal': 2000.0,
+          },
         ],
       },
       {
@@ -107,7 +138,12 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
         'total_amount': 3800.0,
         'status': 'Delivered',
         'items': [
-          {'item_name': 'Executive Chair Stealth', 'qty': 4, 'unit_price': 950.0, 'subtotal': 3800.0},
+          {
+            'item_name': 'Executive Chair Stealth',
+            'qty': 4,
+            'unit_price': 950.0,
+            'subtotal': 3800.0,
+          },
         ],
       },
     ];
@@ -125,8 +161,12 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
     super.dispose();
   }
 
-  Widget _buildNestedDetailGrid(BuildContext context, Map<String, dynamic> row) {
-    final items = (row['items'] as List<dynamic>?)
+  Widget _buildNestedDetailGrid(
+    BuildContext context,
+    Map<String, dynamic> row,
+  ) {
+    final items =
+        (row['items'] as List<dynamic>?)
             ?.map((e) => Map<String, dynamic>.from(e as Map))
             .toList() ??
         <Map<String, dynamic>>[];
@@ -169,7 +209,8 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest.withAlpha(60),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest
+            .withAlpha(60),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: Theme.of(context).colorScheme.outlineVariant.withAlpha(90),
@@ -180,11 +221,18 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
         children: [
           Row(
             children: [
-              Icon(Icons.inventory_2_outlined, size: 16, color: Theme.of(context).colorScheme.primary),
+              Icon(
+                Icons.inventory_2_outlined,
+                size: 16,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               const SizedBox(width: 8),
               Text(
                 'Order Details for ${row['order_id']} (${items.length} items)',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
@@ -214,7 +262,8 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
                 color: Theme.of(context).colorScheme.surface,
                 border: Border(
                   bottom: BorderSide(
-                    color: Theme.of(context).colorScheme.outlineVariant.withAlpha(80),
+                    color: Theme.of(context).colorScheme.outlineVariant
+                        .withAlpha(80),
                   ),
                 ),
               ),
@@ -226,16 +275,22 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.unfold_more_rounded, color: Theme.of(context).colorScheme.primary, size: 22),
+                      Icon(
+                        Icons.unfold_more_rounded,
+                        color: Theme.of(context).colorScheme.primary,
+                        size: 22,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Master-Detail Child Rows & Nested Grids',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
                       ),
                     ],
                   ),
                   const ExampleSourceButton(
-                    relativeFilePath: 'example/lib/examples/master_detail_example.dart',
+                    relativeFilePath:
+                        'example/lib/examples/master_detail_example.dart',
                   ),
                 ],
               ),
@@ -261,4 +316,3 @@ class _MasterDetailExamplePageState extends State<MasterDetailExamplePage> {
     );
   }
 }
-

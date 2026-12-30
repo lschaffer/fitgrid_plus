@@ -148,12 +148,14 @@ class FitGridPlusAuditReport {
   int get issueCount => issues.length;
 
   /// Count of critical severity issues.
-  int get criticalIssues =>
-      issues.where((i) => i.severity == FitGridPlusAuditSeverity.critical).length;
+  int get criticalIssues => issues
+      .where((i) => i.severity == FitGridPlusAuditSeverity.critical)
+      .length;
 
   /// Count of warning severity issues.
-  int get warningIssues =>
-      issues.where((i) => i.severity == FitGridPlusAuditSeverity.warning).length;
+  int get warningIssues => issues
+      .where((i) => i.severity == FitGridPlusAuditSeverity.warning)
+      .length;
 
   /// Count of clean rows without any detected issues.
   int get cleanRows {

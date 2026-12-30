@@ -533,14 +533,14 @@ class FitGrid<T> extends StatefulWidget {
 
   /// Called when a column header drag reorders a column.
   final void Function(String columnId, int fromIndex, int toIndex)?
-      onColumnReordered;
+  onColumnReordered;
 
   /// Called when a column header cell is tapped.
   final void Function(FitGridColumn<T> column, int columnIndex)? onHeaderTap;
 
   /// Called before toggling a row's detail panel. Returning `false` cancels.
   final bool Function(T row, int rowIndex, bool expanding)?
-      onBeforeDetailToggle;
+  onBeforeDetailToggle;
 
   /// Called before entering edit mode on a cell. Returning `false` cancels.
   final bool Function(T row, int rowIndex, String columnId)? onBeforeEditStart;
@@ -1067,12 +1067,17 @@ class _FitGridState<T> extends State<FitGrid<T>> {
     // Widget cells: real widgets for the columns that asked for them, built by
     // the section during layout for the rows on screen only. Each gets the
     // same padding a painted cell does, so it lines up with the text beside it.
+    final activeEditingCell = _editingCellIn(columns, controller, rowsView);
     final widgetColumns = <int>[
       for (var i = 0; i < columns.length; i++)
         if (columns[i].cellBuilder != null) i,
     ];
     final cellPadding = theme.effectiveCellPadding;
     Widget? buildCell(int localRow, int columnIndex) {
+      if (localRow == activeEditingCell.$1 &&
+          columnIndex == activeEditingCell.$2) {
+        return null;
+      }
       if (rowsView.isControl(localRow)) return null;
       final row = rowsView.rowAt(localRow);
       if (row == null) return null;
@@ -1131,7 +1136,7 @@ class _FitGridState<T> extends State<FitGrid<T>> {
       isRowSelected: (row) => selection.contains(rowsView.globalIndex(row)),
       striped: widget.striped,
       overscanRows: widget.overscanRows,
-      editingCell: _editingCellIn(columns, controller, rowsView),
+      editingCell: activeEditingCell,
       selectedRange: _localRange(columns, rowsView),
       focusedCell: focusedCell,
       hoveredRow: _rowDragFrom != null
@@ -3884,10 +3889,7 @@ class _FitGridState<T> extends State<FitGrid<T>> {
     if (nextLocal >= rows.length) return;
     for (final column in columns) {
       if (column.isEditable) {
-        return _tryBeginEdit(
-          rows.globalIndex(nextLocal),
-          column.id,
-        );
+        return _tryBeginEdit(rows.globalIndex(nextLocal), column.id);
       }
     }
   }

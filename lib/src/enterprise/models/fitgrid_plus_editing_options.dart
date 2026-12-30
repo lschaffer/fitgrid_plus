@@ -50,37 +50,38 @@ class FitGridPlusFormLayout {
     BuildContext context,
     Map<String, dynamic> draftValues,
     void Function(String column, dynamic value) onChanged,
-  )? formBuilder;
+  )?
+  formBuilder;
 
   const FitGridPlusFormLayout.row({this.rowSpacing = 12.0})
-      : mode = FitGridPlusFormLayoutMode.row,
-        columns = 1,
-        fieldSpacing = 0,
-        fieldWidth = null,
-        formBuilder = null;
+    : mode = FitGridPlusFormLayoutMode.row,
+      columns = 1,
+      fieldSpacing = 0,
+      fieldWidth = null,
+      formBuilder = null;
 
   const FitGridPlusFormLayout.wrap({
     this.fieldWidth = 240.0,
     this.fieldSpacing = 12.0,
     this.rowSpacing = 12.0,
-  })  : mode = FitGridPlusFormLayoutMode.wrap,
-        columns = null,
-        formBuilder = null;
+  }) : mode = FitGridPlusFormLayoutMode.wrap,
+       columns = null,
+       formBuilder = null;
 
   const FitGridPlusFormLayout.grid({
     this.columns = 2,
     this.fieldSpacing = 16.0,
     this.rowSpacing = 16.0,
-  })  : mode = FitGridPlusFormLayoutMode.grid,
-        fieldWidth = null,
-        formBuilder = null;
+  }) : mode = FitGridPlusFormLayoutMode.grid,
+       fieldWidth = null,
+       formBuilder = null;
 
   const FitGridPlusFormLayout.custom(this.formBuilder)
-      : mode = FitGridPlusFormLayoutMode.custom,
-        columns = null,
-        fieldSpacing = 0,
-        rowSpacing = 0,
-        fieldWidth = null;
+    : mode = FitGridPlusFormLayoutMode.custom,
+      columns = null,
+      fieldSpacing = 0,
+      rowSpacing = 0,
+      fieldWidth = null;
 }
 
 /// Position of the pinned action column in [FitGridPlusEditMode.row].
@@ -146,7 +147,8 @@ class FitGridPlusEditingOptions {
   final FutureOr<String?> Function(
     Map<String, dynamic> row,
     Map<String, dynamic> changes,
-  )? beforeSave;
+  )?
+  beforeSave;
 
   /// Called for each modified field to persist the value back to the model or database.
   final void Function(String column, dynamic value)? commit;
@@ -195,7 +197,8 @@ class FitGridPlusEditingOptions {
     FutureOr<String?> Function(
       Map<String, dynamic> row,
       Map<String, dynamic> changes,
-    )? beforeSave,
+    )?
+    beforeSave,
     void Function(String column, dynamic value)? commit,
     void Function(Map<String, dynamic> row)? afterSave,
     FutureOr<bool> Function(Map<String, dynamic> row)? beforeDelete,
@@ -266,15 +269,15 @@ class FitGridPlusEditEvent {
   }) : timestamp = timestamp ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
-        'timestamp': timestamp.toIso8601String(),
-        'action': action,
-        if (rowIndex != null) 'rowIndex': rowIndex,
-        if (field != null) 'field': field,
-        if (oldValue != null) 'oldValue': oldValue,
-        if (newValue != null) 'newValue': newValue,
-        'message': message,
-        if (data != null) 'data': data,
-      };
+    'timestamp': timestamp.toIso8601String(),
+    'action': action,
+    if (rowIndex != null) 'rowIndex': rowIndex,
+    if (field != null) 'field': field,
+    if (oldValue != null) 'oldValue': oldValue,
+    if (newValue != null) 'newValue': newValue,
+    'message': message,
+    if (data != null) 'data': data,
+  };
 
   @override
   String toString() {

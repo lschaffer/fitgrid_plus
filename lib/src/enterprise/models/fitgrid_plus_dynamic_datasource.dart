@@ -68,7 +68,8 @@ class FitGridPlusDynamicColumnModel {
   }
 
   factory FitGridPlusDynamicColumnModel.fromFitGridPlusColumn(
-      FitGridPlusColumn col) {
+    FitGridPlusColumn col,
+  ) {
     return FitGridPlusDynamicColumnModel(
       field: col.field,
       title: col.title,
@@ -83,16 +84,16 @@ class FitGridPlusDynamicColumnModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'field': field,
-        'title': title,
-        'type': type.name,
-        'editable': editable,
-        'required': required,
-        if (width != null) 'width': width,
-        if (maxWidth != null) 'max_width': maxWidth,
-        if (numberFormat != null) 'number_format': numberFormat,
-        if (editorType != null) 'editor_type': editorType!.name,
-      };
+    'field': field,
+    'title': title,
+    'type': type.name,
+    'editable': editable,
+    'required': required,
+    if (width != null) 'width': width,
+    if (maxWidth != null) 'max_width': maxWidth,
+    if (numberFormat != null) 'number_format': numberFormat,
+    if (editorType != null) 'editor_type': editorType!.name,
+  };
 
   factory FitGridPlusDynamicColumnModel.fromJson(Map<String, dynamic> json) {
     FitGridPlusColumnType parseType(String? t) {
@@ -137,7 +138,8 @@ class FitGridPlusDynamicColumnModel {
       editable: json['editable'] as bool? ?? true,
       required: json['required'] as bool? ?? false,
       width: (json['width'] as num?)?.toDouble(),
-      maxWidth: (json['max_width'] as num?)?.toDouble() ??
+      maxWidth:
+          (json['max_width'] as num?)?.toDouble() ??
           (json['maxWidth'] as num?)?.toDouble(),
       numberFormat:
           json['number_format'] as String? ?? json['numberFormat'] as String?,
@@ -210,16 +212,16 @@ class FitGridPlusDynamicModel {
       );
 
   Map<String, dynamic> toJson() => {
-        'version': '1.0',
-        'model_name': modelName,
-        'datasource_name': datasourceName,
-        'title': title,
-        'is_readonly': isReadonly,
-        'source_type': sourceType,
-        if (sourceOrigin != null) 'source_origin': sourceOrigin,
-        'created_at': createdAt.toIso8601String(),
-        'columns': columns.map((c) => c.toJson()).toList(),
-      };
+    'version': '1.0',
+    'model_name': modelName,
+    'datasource_name': datasourceName,
+    'title': title,
+    'is_readonly': isReadonly,
+    'source_type': sourceType,
+    if (sourceOrigin != null) 'source_origin': sourceOrigin,
+    'created_at': createdAt.toIso8601String(),
+    'columns': columns.map((c) => c.toJson()).toList(),
+  };
 
   String toYamlString() {
     final sb = StringBuffer();
@@ -279,13 +281,17 @@ class FitGridPlusDynamicModel {
   factory FitGridPlusDynamicModel.fromYamlString(String yamlString) {
     final parsed = loadYaml(yamlString);
     if (parsed is! Map) {
-      throw const FormatException('Invalid YAML structure for FitGridPlusDynamicModel');
+      throw const FormatException(
+        'Invalid YAML structure for FitGridPlusDynamicModel',
+      );
     }
     final map = _deepConvertYamlMap(parsed);
     return FitGridPlusDynamicModel.fromJson(map);
   }
 
-  static Map<String, dynamic> _deepConvertYamlMap(Map<dynamic, dynamic> yamlMap) {
+  static Map<String, dynamic> _deepConvertYamlMap(
+    Map<dynamic, dynamic> yamlMap,
+  ) {
     final result = <String, dynamic>{};
     yamlMap.forEach((key, value) {
       final strKey = key.toString();
@@ -327,24 +333,24 @@ class FitGridPlusDynamicDescriptor {
     DateTime? createdAt,
     DateTime? updatedAt,
     int? rowCount,
-  })  : modelName = modelName ?? name,
-        datasourceName = datasourceName ?? name,
-        createdAt = createdAt ?? DateTime.now(),
-        updatedAt = updatedAt ?? DateTime.now(),
-        rowCount = rowCount ?? 0;
+  }) : modelName = modelName ?? name,
+       datasourceName = datasourceName ?? name,
+       createdAt = createdAt ?? DateTime.now(),
+       updatedAt = updatedAt ?? DateTime.now(),
+       rowCount = rowCount ?? 0;
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'model_name': modelName,
-        'datasource_name': datasourceName,
-        'title': title,
-        'source_type': sourceType,
-        if (sourceOrigin != null) 'source_origin': sourceOrigin,
-        'is_readonly': isReadonly,
-        'created_at': createdAt.toIso8601String(),
-        'updated_at': updatedAt.toIso8601String(),
-        'row_count': rowCount,
-      };
+    'name': name,
+    'model_name': modelName,
+    'datasource_name': datasourceName,
+    'title': title,
+    'source_type': sourceType,
+    if (sourceOrigin != null) 'source_origin': sourceOrigin,
+    'is_readonly': isReadonly,
+    'created_at': createdAt.toIso8601String(),
+    'updated_at': updatedAt.toIso8601String(),
+    'row_count': rowCount,
+  };
 
   factory FitGridPlusDynamicDescriptor.fromJson(Map<String, dynamic> json) {
     return FitGridPlusDynamicDescriptor(

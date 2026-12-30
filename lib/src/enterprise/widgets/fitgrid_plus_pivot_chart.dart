@@ -182,8 +182,10 @@ class _FitGridPlusPivotChartState extends State<FitGridPlusPivotChart> {
                             switch (widget.chartType) {
                               FitGridPlusPivotChartType.groupedBar =>
                                 Icons.bar_chart,
-                              FitGridPlusPivotChartType.column => Icons.equalizer,
-                              FitGridPlusPivotChartType.line => Icons.show_chart,
+                              FitGridPlusPivotChartType.column =>
+                                Icons.equalizer,
+                              FitGridPlusPivotChartType.line =>
+                                Icons.show_chart,
                               FitGridPlusPivotChartType.pie => Icons.pie_chart,
                             },
                             size: 18,
@@ -233,9 +235,11 @@ class _FitGridPlusPivotChartState extends State<FitGridPlusPivotChart> {
                                                 FitGridPlusPivotChartType
                                                     .groupedBar =>
                                                   Icons.bar_chart,
-                                                FitGridPlusPivotChartType.column =>
+                                                FitGridPlusPivotChartType
+                                                    .column =>
                                                   Icons.equalizer,
-                                                FitGridPlusPivotChartType.line =>
+                                                FitGridPlusPivotChartType
+                                                    .line =>
                                                   Icons.show_chart,
                                                 FitGridPlusPivotChartType.pie =>
                                                   Icons.pie_chart,

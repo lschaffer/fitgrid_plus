@@ -155,15 +155,26 @@ class _FitGridPlusColumnEditorDialogState
     }
   }
 
-  List<FitGridPlusEditorType> _compatibleEditorTypes(FitGridPlusColumnType type) {
+  List<FitGridPlusEditorType> _compatibleEditorTypes(
+    FitGridPlusColumnType type,
+  ) {
     switch (type) {
       case FitGridPlusColumnType.number:
       case FitGridPlusColumnType.currency:
-        return const [FitGridPlusEditorType.number, FitGridPlusEditorType.currency];
+        return const [
+          FitGridPlusEditorType.number,
+          FitGridPlusEditorType.currency,
+        ];
       case FitGridPlusColumnType.date:
-        return const [FitGridPlusEditorType.date, FitGridPlusEditorType.dateTime];
+        return const [
+          FitGridPlusEditorType.date,
+          FitGridPlusEditorType.dateTime,
+        ];
       case FitGridPlusColumnType.datetime:
-        return const [FitGridPlusEditorType.dateTime, FitGridPlusEditorType.date];
+        return const [
+          FitGridPlusEditorType.dateTime,
+          FitGridPlusEditorType.date,
+        ];
       case FitGridPlusColumnType.boolean:
         return const [FitGridPlusEditorType.boolean];
       case FitGridPlusColumnType.select:
@@ -344,9 +355,7 @@ class _FitGridPlusColumnEditorDialogState
                 if (val != null && val != _selectedType) {
                   setState(() {
                     _selectedType = val;
-                    _selectedEditorType = _defaultEditorForType(
-                      val,
-                    );
+                    _selectedEditorType = _defaultEditorForType(val);
                   });
                 }
               },
@@ -374,8 +383,7 @@ class _FitGridPlusColumnEditorDialogState
                     children: [
                       Expanded(
                         child: Column(
-                          crossAxisAlignment:
-                              CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               'Allow Editing (Inline & Form)',
@@ -398,8 +406,7 @@ class _FitGridPlusColumnEditorDialogState
                       ),
                       Switch(
                         value: _editable,
-                        onChanged: (v) =>
-                            setState(() => _editable = v),
+                        onChanged: (v) => setState(() => _editable = v),
                       ),
                     ],
                   ),
@@ -446,10 +453,7 @@ class _FitGridPlusColumnEditorDialogState
 
             // Validation Rules
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: isDark
                     ? const Color(0xFF282832)
@@ -523,11 +527,10 @@ class _FitGridPlusColumnEditorDialogState
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          contentPadding:
-                              const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 12,
-                              ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
                         ),
                       ),
                     ],
@@ -559,11 +562,10 @@ class _FitGridPlusColumnEditorDialogState
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          contentPadding:
-                              const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 12,
-                              ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
                         ),
                       ),
                     ],

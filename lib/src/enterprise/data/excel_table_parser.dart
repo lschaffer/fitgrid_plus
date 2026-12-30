@@ -57,7 +57,10 @@ class FitGridPlusExcelWorkbook {
   /// Parsed worksheets inside the workbook.
   final List<FitGridPlusExcelSheet> sheets;
 
-  const FitGridPlusExcelWorkbook({required this.fileName, required this.sheets});
+  const FitGridPlusExcelWorkbook({
+    required this.fileName,
+    required this.sheets,
+  });
 
   /// Returns true if this workbook contains more than one worksheet.
   bool get isMultiSheet => sheets.length > 1;
@@ -442,7 +445,9 @@ class FitGridPlusExcelParser {
           editable: true,
           numberFormat: detectedType == FitGridPlusColumnType.currency
               ? '#,##0.00'
-              : (detectedType == FitGridPlusColumnType.number ? '#,##0.##' : null),
+              : (detectedType == FitGridPlusColumnType.number
+                    ? '#,##0.##'
+                    : null),
         ),
       );
     }

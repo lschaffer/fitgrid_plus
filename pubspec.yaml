@@ -1,14 +1,19 @@
 name: fitgrid_plus
-description: "High-performance virtualized canvas Flutter DataGrid with DevExtreme editing (cell, row, modal form), dynamic Pivot Grids, banded headers, Excel export, and mobile card feed."
-version: 0.1.6
+description: "High-performance virtualized canvas Flutter DataGrid with DevExtreme-style editing, dynamic Pivot Grids, Filter Builder, typed data sources, undo/redo, i18n, Excel/CSV I/O, and mobile card feed."
+version: 1.0.1
 repository: https://github.com/lschaffer/fitgrid_plus
 issue_tracker: https://github.com/lschaffer/fitgrid_plus/issues
 topics:
-  - datagrid
-  - table
-  - spreadsheet
+  - data-grid
+  - data-table
   - pivot-table
+  - spreadsheet
   - excel
+screenshots:
+  - description: 'Events API, cross-field validation, and custom column editors in FitGrid Plus.'
+    path: example_custom_editor_vld_events.png
+  - description: 'Interactive Filter Builder dialog and bottom Filter Panel.'
+    path: example_filter_builder.png
 
 environment:
   sdk: ^3.13.0
@@ -17,13 +22,13 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.13.0
-  intl: ^0.20.2
-  file_saver: ^0.7.0
-  file_picker: ^13.1.0
+  material_ui: ^1.14.0
+  intl: ^0.20.3
+  file_saver: ^0.9.1
+  file_picker: ^13.6.3
   shared_preferences: ^2.5.6
-  archive: ^4.5.2
-  xml: ^7.1.0
+  archive: ^4.8.3
+  xml: ^7.4.0
   yaml: ^3.1.4
 
 dev_dependencies:

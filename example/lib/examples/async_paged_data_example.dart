@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
 
@@ -81,10 +82,7 @@ class _AsyncPagedDataExamplePageState extends State<AsyncPagedDataExamplePage> {
         await Future<void>.delayed(Duration(milliseconds: _simulatedLatencyMs));
         final idx = _serverDatabase.indexWhere((r) => r['OrderID'] == key);
         if (idx >= 0) {
-          _serverDatabase[idx] = {
-            ..._serverDatabase[idx],
-            ...values,
-          };
+          _serverDatabase[idx] = {..._serverDatabase[idx], ...values};
           return _serverDatabase[idx];
         }
         return values;
@@ -157,9 +155,7 @@ class _AsyncPagedDataExamplePageState extends State<AsyncPagedDataExamplePage> {
       decoration: BoxDecoration(
         color: colorScheme.surface,
         border: Border(
-          bottom: BorderSide(
-            color: colorScheme.outlineVariant.withAlpha(80),
-          ),
+          bottom: BorderSide(color: colorScheme.outlineVariant.withAlpha(80)),
         ),
       ),
       child: Column(
@@ -226,8 +222,7 @@ class _AsyncPagedDataExamplePageState extends State<AsyncPagedDataExamplePage> {
                 label: const Text('Inspect LoadOptions JSON'),
                 selected: _showDevExtremePayload,
                 avatar: const Icon(Icons.data_object_rounded, size: 16),
-                onSelected: (v) =>
-                    setState(() => _showDevExtremePayload = v),
+                onSelected: (v) => setState(() => _showDevExtremePayload = v),
               ),
               const ExampleSourceButton(
                 relativeFilePath:
@@ -304,9 +299,8 @@ class _AsyncPagedDataExamplePageState extends State<AsyncPagedDataExamplePage> {
     bool isDark,
   ) {
     final opts = _lastRequestOptions!;
-    final dxJson = const JsonEncoder.withIndent('  ').convert(
-      opts.toDevExtremeParams(),
-    );
+    final dxJson = const JsonEncoder.withIndent('  ')
+        .convert(opts.toDevExtremeParams());
 
     return Container(
       width: double.infinity,
@@ -335,10 +329,7 @@ class _AsyncPagedDataExamplePageState extends State<AsyncPagedDataExamplePage> {
                 const SizedBox(height: 4),
                 SelectableText(
                   dxJson,
-                  style: const TextStyle(
-                    fontFamily: 'Consolas',
-                    fontSize: 11,
-                  ),
+                  style: const TextStyle(fontFamily: 'Consolas', fontSize: 11),
                 ),
               ],
             ),
@@ -358,13 +349,9 @@ class _AsyncPagedDataExamplePageState extends State<AsyncPagedDataExamplePage> {
                 ),
                 const SizedBox(height: 4),
                 SelectableText(
-                  const JsonEncoder.withIndent('  ').convert(
-                    opts.toRestQueryParameters(),
-                  ),
-                  style: const TextStyle(
-                    fontFamily: 'Consolas',
-                    fontSize: 11,
-                  ),
+                  const JsonEncoder.withIndent('  ')
+                      .convert(opts.toRestQueryParameters()),
+                  style: const TextStyle(fontFamily: 'Consolas', fontSize: 11),
                 ),
               ],
             ),

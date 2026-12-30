@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.1
+
+- **Custom Editor Overlap Fix**:
+  - Fixed `cellBuilder` + `customEditorBuilder` overlap in Cell edit mode (`FitGrid` now hides the read-only `cellBuilder` widget while `FitGridCellEditor` is open on that cell, and wraps editor content in a transparent `Material` for reliable pointer hit-testing and ripples).
+- **Coding Agent Skills & Claude Code Discovery**:
+  - Updated `SKILL.md` to `v1.0.0` with verified APIs across `skills/fitgrid-plus/SKILL.md` (included in the `pub.dev` archive), `.agents/skills/fitgrid-plus/SKILL.md`, and `.claude/skills/fitgrid-plus/SKILL.md`, and added root `AGENTS.md` and `CLAUDE.md`.
+
+## 1.0.0
+
+- **Full Web & WebAssembly (`--wasm`) Compatibility (`platform:web`, `is:wasm-ready`)**:
+  - Removed the last unconditional `dart:io` import from `ClipboardContentService` by splitting native Windows PowerShell / filesystem helpers into conditional `clipboard_platform_stub.dart` / `clipboard_platform_io.dart` libraries and shared `clipboard_payload.dart`.
+- **Strongly Typed Data Source (`TypedFitGridPlusDataSource<T>`)**:
+  - Added `TypedFitGridPlusDataSource<T>` wrapping `LocalFitGridPlusDataSource` with `toMap`, `fromMap`, `idOf`, `idField`, `items`, `itemAt`, `setItems`, and `onItemsChanged` for full two-way synchronization on inline edits, inserts, deletes, and undo/redo.
+- **Enterprise Localization (`FitGridPlusStrings`, `FitGridPlusLocalizations`, `FitGridPlusStringsDelegate`)**:
+  - Extended core `FitGridStrings` with toolbar, column chooser, filter panel, undo/redo, and export labels, plus a complete built-in German translation (`FitGridPlusStringsDe`).
+  - Wired `FitGridPlus(strings: ...)` into both the enterprise toolbar/filter panel/column chooser and the inner canvas `FitGrid`.
+- **Edit Undo/Redo & `F2` Keyboard Activation**:
+  - Added `FitGridPlusEditHistory` tracking cell edits, row updates, inserts, and deletes with `controller.undo()`, `controller.redo()`, `canUndo`, `canRedo`, `clearEditHistory()`, toolbar Undo/Redo buttons, and `Ctrl+Z` / `Cmd+Z` / `Ctrl+Y` / `Ctrl+Shift+Z` shortcuts.
+  - Added `F2` shortcut in `kFitGridShortcuts` to activate editing on the focused cell.
+- **Interactive Column Chooser, Reorder & Pinning (`FitGridPlusColumnChooserDialog`)**:
+  - Added responsive modal/fullscreen Column Chooser dialog with search, visibility toggles, drag-to-reorder sequencing, `Pin Left` / `Pin Right` / `Unpin` actions, `Show All`, and `Reset Layout`.
+  - Added controller helpers (`columnFreeze`, `setColumnFreeze`, `pinColumnLeft`, `pinColumnRight`, `unpinColumn`, `reorderColumn`, `setColumnOrder`, `resetColumnLayout`, `showColumnChooserDialog`) and persisted `columnOrder` and `columnFreezes` in `exportSettings()` / `restoreSettings()`.
+- **Pure-Dart CSV Export**:
+  - Added RFC-4180 compliant `controller.exportCsv()` and `controller.exportCsvWithSaveDialog()`, plus an Excel/CSV export format menu in the toolbar.
+- **`pub.dev` Discoverability, Example & Formatting**:
+  - Updated `topics:` to canonical `data-grid`, `data-table`, `pivot-table`, `spreadsheet`, `excel` and added `screenshots:` in `pubspec.yaml`.
+  - Upgraded dependencies (`material_ui: ^1.14.0`, `intl: ^0.20.3`, `file_saver: ^0.9.1`, `file_picker: ^13.6.3`, `archive: ^4.8.3`, `xml: ^7.4.0`).
+  - Added concise `example/example.md`, Feature 11 (`TypedModelProductivityExamplePage`), URL query `?demo=` deep-linking and `pub.dev` link in the showcase gallery, and a feature/license comparison table in `README.md`.
+  - Formatted entire repository with `dart format .`.
+
 ## 0.1.6
 
 - **DevExtreme-Style Events API (`FitGridPlusEvents`)**:

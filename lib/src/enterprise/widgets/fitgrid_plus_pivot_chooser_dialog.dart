@@ -17,7 +17,10 @@ class FitGridPlusPivotChooserDialog extends StatefulWidget {
   final FitGridPlusController controller;
 
   /// Shows the dialog.
-  static Future<void> show(BuildContext context, FitGridPlusController controller) {
+  static Future<void> show(
+    BuildContext context,
+    FitGridPlusController controller,
+  ) {
     return showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -434,10 +437,7 @@ class _FitGridPlusPivotChooserDialogState
         margin: const EdgeInsets.symmetric(vertical: 2.5),
         elevation: 0.5,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 8,
-            vertical: 4,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           child: Row(
             children: [
               Icon(
@@ -449,9 +449,7 @@ class _FitGridPlusPivotChooserDialogState
                 size: 15,
                 color: isMeasure
                     ? Colors.teal
-                    : (isCodeOrId(col.field)
-                          ? Colors.orange
-                          : Colors.indigo),
+                    : (isCodeOrId(col.field) ? Colors.orange : Colors.indigo),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -487,15 +485,11 @@ class _FitGridPlusPivotChooserDialogState
               ),
               PopupMenuButton<String>(
                 tooltip: 'Add to area',
-                icon: const Icon(
-                  Icons.add_circle_outline,
-                  size: 18,
-                ),
+                icon: const Icon(Icons.add_circle_outline, size: 18),
                 padding: EdgeInsets.zero,
                 onSelected: (target) {
                   setState(() {
-                    if (target == 'row' &&
-                        !_rowFieldIds.contains(col.field)) {
+                    if (target == 'row' && !_rowFieldIds.contains(col.field)) {
                       _rowFieldIds.add(col.field);
                     } else if (target == 'col' &&
                         !_columnFieldIds.contains(col.field)) {
@@ -517,11 +511,7 @@ class _FitGridPlusPivotChooserDialogState
                     value: 'row',
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.table_rows,
-                          size: 16,
-                          color: Colors.blue,
-                        ),
+                        Icon(Icons.table_rows, size: 16, color: Colors.blue),
                         SizedBox(width: 8),
                         Text('Add to Row Fields'),
                       ],
@@ -531,11 +521,7 @@ class _FitGridPlusPivotChooserDialogState
                     value: 'col',
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.view_column,
-                          size: 16,
-                          color: Colors.indigo,
-                        ),
+                        Icon(Icons.view_column, size: 16, color: Colors.indigo),
                         SizedBox(width: 8),
                         Text('Add to Column Fields'),
                       ],
@@ -545,11 +531,7 @@ class _FitGridPlusPivotChooserDialogState
                     value: 'data',
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.calculate,
-                          size: 16,
-                          color: Colors.teal,
-                        ),
+                        Icon(Icons.calculate, size: 16, color: Colors.teal),
                         SizedBox(width: 8),
                         Text('Add to Data / Measures'),
                       ],
@@ -569,12 +551,8 @@ class _FitGridPlusPivotChooserDialogState
           hintText: 'Search fields...',
           prefixIcon: const Icon(Icons.search, size: 18),
           isDense: true,
-          contentPadding: const EdgeInsets.symmetric(
-            vertical: 8,
-          ),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(6),
-          ),
+          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
         ),
         onChanged: (val) => setState(() => _searchFilter = val),
       );
@@ -596,10 +574,7 @@ class _FitGridPlusPivotChooserDialogState
                 onChanged: (v) => setState(() => _showChart = v ?? false),
               ),
               const SizedBox(width: 4),
-              const Text(
-                'Auto-create Chart',
-                style: TextStyle(fontSize: 12),
-              ),
+              const Text('Auto-create Chart', style: TextStyle(fontSize: 12)),
             ],
           ),
           if (_showChart)
@@ -612,10 +587,7 @@ class _FitGridPlusPivotChooserDialogState
                 color: theme.colorScheme.onSurface,
               ),
               items: FitGridPlusPivotChartType.values.map((t) {
-                return DropdownMenuItem(
-                  value: t,
-                  child: Text(t.displayName),
-                );
+                return DropdownMenuItem(value: t, child: Text(t.displayName));
               }).toList(),
               onChanged: (t) {
                 if (t != null) {
@@ -630,15 +602,10 @@ class _FitGridPlusPivotChooserDialogState
                 value: _showColumnTotals,
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: (v) => setState(
-                  () => _showColumnTotals = v ?? true,
-                ),
+                onChanged: (v) => setState(() => _showColumnTotals = v ?? true),
               ),
               const SizedBox(width: 4),
-              const Text(
-                'Grand Totals',
-                style: TextStyle(fontSize: 12),
-              ),
+              const Text('Grand Totals', style: TextStyle(fontSize: 12)),
             ],
           ),
           Row(
@@ -648,9 +615,7 @@ class _FitGridPlusPivotChooserDialogState
                 value: _groupByRows,
                 visualDensity: VisualDensity.compact,
                 materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                onChanged: (v) => setState(
-                  () => _groupByRows = v ?? true,
-                ),
+                onChanged: (v) => setState(() => _groupByRows = v ?? true),
               ),
               const SizedBox(width: 4),
               const Text(
@@ -1006,10 +971,7 @@ class _FitGridPlusPivotChooserDialogState
       final val = _values[idx];
       return Container(
         margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 8,
-          vertical: 4,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
           borderRadius: BorderRadius.circular(4),
@@ -1051,9 +1013,7 @@ class _FitGridPlusPivotChooserDialogState
                 onChanged: (newAgg) {
                   if (newAgg != null) {
                     setState(() {
-                      _values[idx] = val.copyWith(
-                        aggregation: newAgg,
-                      );
+                      _values[idx] = val.copyWith(aggregation: newAgg);
                     });
                   }
                 },
@@ -1067,10 +1027,7 @@ class _FitGridPlusPivotChooserDialogState
                 color: Colors.redAccent,
               ),
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(
-                minWidth: 24,
-                minHeight: 24,
-              ),
+              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
               tooltip: 'Remove',
               onPressed: () {
                 setState(() => _values.removeAt(idx));

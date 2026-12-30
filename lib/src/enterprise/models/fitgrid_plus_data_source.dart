@@ -39,8 +39,10 @@ class FitGridPlusSortDescriptor {
 
   factory FitGridPlusSortDescriptor.fromJson(Map<String, dynamic> json) {
     return FitGridPlusSortDescriptor(
-      field: (json['selector'] ?? json['field'] ?? json['column'] ?? '').toString(),
-      descending: json['desc'] == true ||
+      field: (json['selector'] ?? json['field'] ?? json['column'] ?? '')
+          .toString(),
+      descending:
+          json['desc'] == true ||
           json['descending'] == true ||
           json['dir'] == 'descending' ||
           json['direction'] == 'desc',
@@ -153,8 +155,8 @@ class FitGridPlusFilterDescriptor {
         final list = values.isNotEmpty
             ? values
             : (value is Iterable
-                ? (value as Iterable).map((e) => e.toString()).toList()
-                : [value?.toString() ?? '']);
+                  ? (value as Iterable).map((e) => e.toString()).toList()
+                  : [value?.toString() ?? '']);
         if (list.isEmpty) return [field, '=', value];
         if (list.length == 1) return [field, '=', list.first];
         final orChain = <dynamic>[];
@@ -244,8 +246,7 @@ class FitGridPlusLoadOptions {
   String? get primarySortField => sort.isEmpty ? null : sort.first.field;
 
   /// Whether the primary sort column is sorted descending.
-  bool get isPrimarySortDescending =>
-      sort.isNotEmpty && sort.first.descending;
+  bool get isPrimarySortDescending => sort.isNotEmpty && sort.first.descending;
 
   /// Builds a DevExtreme-compatible filter expression array combining all column [filters]
   /// (and optionally [searchQuery] across [searchableFields]) joined by `"and"`.
@@ -315,8 +316,9 @@ class FitGridPlusLoadOptions {
     };
     if (sort.isNotEmpty) {
       params['sortBy'] = sort.map((s) => s.field).join(',');
-      params['sortDir'] =
-          sort.map((s) => s.descending ? 'desc' : 'asc').join(',');
+      params['sortDir'] = sort
+          .map((s) => s.descending ? 'desc' : 'asc')
+          .join(',');
     }
     if (searchQuery.trim().isNotEmpty) {
       params['q'] = searchQuery.trim();
@@ -388,8 +390,9 @@ class FitGridPlusLoadResult {
 }
 
 /// Signature for a DevExtreme-style async paged data loader function.
-typedef FitGridPlusAsyncLoadCallback =
-    Future<FitGridPlusLoadResult> Function(FitGridPlusLoadOptions options);
+typedef FitGridPlusAsyncLoadCallback = Future<FitGridPlusLoadResult> Function(
+  FitGridPlusLoadOptions options,
+);
 
 /// DevExtreme-style Asynchronous Server-Side Paged, Filtered, and Sorted DataSource for [FitGridPlus].
 ///
@@ -471,9 +474,7 @@ class AsyncPagedFitGridPlusDataSource extends FitGridPlusDataSource {
   /// Executes an asynchronous page load with the provided [options].
   ///
   /// Drops stale responses if a newer request was triggered while in flight.
-  Future<FitGridPlusLoadResult> loadPage(
-    FitGridPlusLoadOptions options,
-  ) async {
+  Future<FitGridPlusLoadResult> loadPage(FitGridPlusLoadOptions options) async {
     final gen = ++_generation;
     _lastOptions = options;
     _isLoading = true;
@@ -507,16 +508,14 @@ class AsyncPagedFitGridPlusDataSource extends FitGridPlusDataSource {
   /// Reloads the current page using the last [FitGridPlusLoadOptions] (or page 1 if never loaded).
   Future<FitGridPlusLoadResult> reload() {
     final opts =
-        _lastOptions ??
-        FitGridPlusLoadOptions(skip: 0, take: initialPageSize);
+        _lastOptions ?? FitGridPlusLoadOptions(skip: 0, take: initialPageSize);
     return loadPage(opts);
   }
 
   @override
   Future<List<Map<String, dynamic>>> fetchRows() async {
     final opts =
-        _lastOptions ??
-        FitGridPlusLoadOptions(skip: 0, take: initialPageSize);
+        _lastOptions ?? FitGridPlusLoadOptions(skip: 0, take: initialPageSize);
     final res = await loadPage(opts);
     return res.rows;
   }
@@ -626,8 +625,7 @@ class AsyncPagedFitGridPlusDataSource extends FitGridPlusDataSource {
                 sumMap[col.field] = nums.reduce((a, b) => a + b);
                 break;
               case FitGridPlusAggregateType.average:
-                sumMap[col.field] =
-                    nums.reduce((a, b) => a + b) / nums.length;
+                sumMap[col.field] = nums.reduce((a, b) => a + b) / nums.length;
                 break;
               case FitGridPlusAggregateType.min:
                 sumMap[col.field] = nums.reduce((a, b) => a < b ? a : b);
@@ -766,7 +764,8 @@ class AsyncPagedFitGridPlusDataSource extends FitGridPlusDataSource {
     if (a is bool && b is bool) return (a ? 1 : 0).compareTo(b ? 1 : 0);
     final na = num.tryParse(a.toString().replaceAll(RegExp(r'[^0-9.-]'), ''));
     final nb = num.tryParse(b.toString().replaceAll(RegExp(r'[^0-9.-]'), ''));
-    if (na != null && nb != null &&
+    if (na != null &&
+        nb != null &&
         !a.toString().contains('-') &&
         !b.toString().contains('-')) {
       return na.compareTo(nb);
@@ -835,13 +834,14 @@ class LocalFitGridPlusDataSource extends FitGridPlusDataSource {
 }
 
 /// Dynamic page fetch function signature.
-typedef FitGridPlusPaginationFetch = Future<List<Map<String, dynamic>>> Function({
-  required int page,
-  required int pageSize,
-  String? sortColumn,
-  bool descending,
-  String? searchQuery,
-});
+typedef FitGridPlusPaginationFetch =
+    Future<List<Map<String, dynamic>>> Function({
+      required int page,
+      required int pageSize,
+      String? sortColumn,
+      bool descending,
+      String? searchQuery,
+    });
 
 /// Server-side / partial data lazy pagination data source for [FitGridPlus].
 class LazyFitGridPlusDataSource extends FitGridPlusDataSource {

@@ -165,6 +165,7 @@ kFitGridShortcuts = <ShortcutActivator, Intent>{
 
   SingleActivator(LogicalKeyboardKey.enter): FitGridActivateIntent(),
   SingleActivator(LogicalKeyboardKey.numpadEnter): FitGridActivateIntent(),
+  SingleActivator(LogicalKeyboardKey.f2): FitGridActivateIntent(),
   SingleActivator(LogicalKeyboardKey.space): FitGridToggleSelectionIntent(),
 
   SingleActivator(LogicalKeyboardKey.keyA, control: true):

@@ -115,7 +115,8 @@ class FitGridPlusColumn {
     BuildContext context,
     dynamic value,
     ValueChanged<dynamic> onChanged,
-  )? editorBuilder;
+  )?
+  editorBuilder;
 
   /// Rich custom editor builder receiving [FitGridPlusEditorContext] across
   /// cell, row, and form editing modes.
@@ -177,15 +178,14 @@ class FitGridPlusColumn {
     Color? color,
     Color? negativeColor,
     bool showText = true,
-  }) =>
-      FitGridCellVisual.bar(
-        valueOf ?? (row) => null,
-        min: min,
-        max: max,
-        color: color,
-        negativeColor: negativeColor,
-        showText: showText,
-      );
+  }) => FitGridCellVisual.bar(
+    valueOf ?? (row) => null,
+    min: min,
+    max: max,
+    color: color,
+    negativeColor: negativeColor,
+    showText: showText,
+  );
 
   /// Creates a progress track visual filled to a fraction between 0 and 1.
   static FitGridCellVisual<Map<String, dynamic>> progress({
@@ -200,8 +200,7 @@ class FitGridPlusColumn {
     required List<num> Function(Map<String, dynamic> row) valuesOf,
     Color? color,
     bool filled = true,
-  }) =>
-      FitGridCellVisual.sparkline(valuesOf, color: color, filled: filled);
+  }) => FitGridCellVisual.sparkline(valuesOf, color: color, filled: filled);
 
   /// Whether this column can be edited.
   bool get isEditable => editable ?? enableEditingMode;
@@ -223,24 +222,28 @@ class FitGridPlusColumn {
       FitGridPlusColumn column,
       dynamic value,
       void Function(dynamic value) setValue,
-    )? onPrepareCellEditor,
+    )?
+    onPrepareCellEditor,
     void Function(
       Map<String, dynamic> row,
       int rowIndex,
       FitGridPlusColumn column,
-    )? onCellEditorPrepared,
+    )?
+    onCellEditorPrepared,
     void Function(
       Map<String, dynamic> row,
       int rowIndex,
       FitGridPlusColumn column,
       dynamic typedValue,
-    )? onCellCommit,
+    )?
+    onCellCommit,
     void Function(
       Map<String, dynamic> row,
       int rowIndex,
       String field,
       dynamic value,
-    )? onSetSiblingField,
+    )?
+    onSetSiblingField,
     String? Function()? getCellError,
   }) {
     FitGridAlignment alignment = FitGridAlignment.start;
@@ -337,7 +340,8 @@ class FitGridPlusColumn {
     FitGridEditor<Map<String, dynamic>>? editor;
     if (isEditable) {
       final cellBox = _CellEditBox();
-      final needsHost = customEditorBuilder != null ||
+      final needsHost =
+          customEditorBuilder != null ||
           editorBuilder != null ||
           editorType == FitGridPlusEditorType.boolean ||
           type == FitGridPlusColumnType.boolean ||
@@ -352,16 +356,16 @@ class FitGridPlusColumn {
 
       final FitGridEditorBuilder<Map<String, dynamic>>? effectiveBuilder =
           needsHost
-              ? (context, session) => _FitGridPlusCellEditorHost(
-                    column: this,
-                    session: session,
-                    box: cellBox,
-                    onPrepareCellEditor: onPrepareCellEditor,
-                    onCellEditorPrepared: onCellEditorPrepared,
-                    onSetSiblingField: onSetSiblingField,
-                    getCellError: getCellError,
-                  )
-              : null;
+          ? (context, session) => _FitGridPlusCellEditorHost(
+              column: this,
+              session: session,
+              box: cellBox,
+              onPrepareCellEditor: onPrepareCellEditor,
+              onCellEditorPrepared: onCellEditorPrepared,
+              onSetSiblingField: onSetSiblingField,
+              getCellError: getCellError,
+            )
+          : null;
 
       editor = FitGridEditor<Map<String, dynamic>>(
         initialText: (row) => row[field]?.toString() ?? '',
@@ -417,7 +421,8 @@ class FitGridPlusColumn {
       };
     }
 
-    final effectiveWidth = columnWidth ??
+    final effectiveWidth =
+        columnWidth ??
         (!resizable && width != null && width! > 0
             ? FitGridColumnWidth.fixed(width!)
             : FitGridColumnWidth.auto(min: minWidth, max: maxWidth));
@@ -523,7 +528,8 @@ class FitGridPlusColumn {
       BuildContext context,
       dynamic value,
       ValueChanged<dynamic> onChanged,
-    )? editorBuilder,
+    )?
+    editorBuilder,
     FitGridPlusCustomEditorBuilder? customEditorBuilder,
     FitGridPlusAggregateType? aggregateType,
     String? numberFormat,
@@ -546,7 +552,9 @@ class FitGridPlusColumn {
       isSortable: isSortable ?? this.isSortable,
       isFilterable: isFilterable ?? this.isFilterable,
       editable: isEditable ?? editable ?? this.editable,
-      enableEditingMode: enableEditingMode ?? (isEditable == false ? false : this.enableEditingMode),
+      enableEditingMode:
+          enableEditingMode ??
+          (isEditable == false ? false : this.enableEditingMode),
       editorIndex: editorIndex ?? this.editorIndex,
       editorType: editorType ?? this.editorType,
       editorOptions: editorOptions ?? this.editorOptions,
@@ -587,21 +595,21 @@ class FitGridPlusColumn {
 
   @override
   int get hashCode => Object.hash(
-        field,
-        title,
-        type,
-        width,
-        minWidth,
-        maxWidth,
-        editable,
-        required,
-        editorType,
-        numberFormat,
-        isSortable,
-        isGroupable,
-        isFilterable,
-        aggregateType,
-      );
+    field,
+    title,
+    type,
+    width,
+    minWidth,
+    maxWidth,
+    editable,
+    required,
+    editorType,
+    numberFormat,
+    isSortable,
+    isGroupable,
+    isFilterable,
+    aggregateType,
+  );
 
   dynamic _decodeTextValue(String text) {
     if (type == FitGridPlusColumnType.number ||
@@ -614,18 +622,18 @@ class FitGridPlusColumn {
   }
 
   Map<String, dynamic> toJson() => {
-        'field': field,
-        'title': title,
-        'type': type.name,
-        'isGroupable': isGroupable,
-        'isSortable': isSortable,
-        'isFilterable': isFilterable,
-        'editable': isEditable,
-        'required': required,
-        if (maxWidth != null) 'max_width': maxWidth,
-        if (editorIndex != null) 'editorIndex': editorIndex,
-        'aggregateType': aggregateType.name,
-      };
+    'field': field,
+    'title': title,
+    'type': type.name,
+    'isGroupable': isGroupable,
+    'isSortable': isSortable,
+    'isFilterable': isFilterable,
+    'editable': isEditable,
+    'required': required,
+    if (maxWidth != null) 'max_width': maxWidth,
+    if (editorIndex != null) 'editorIndex': editorIndex,
+    'aggregateType': aggregateType.name,
+  };
 }
 
 class _CellEditBox {
@@ -653,18 +661,21 @@ class _FitGridPlusCellEditorHost extends StatefulWidget {
     FitGridPlusColumn column,
     dynamic value,
     void Function(dynamic value) setValue,
-  )? onPrepareCellEditor;
+  )?
+  onPrepareCellEditor;
   final void Function(
     Map<String, dynamic> row,
     int rowIndex,
     FitGridPlusColumn column,
-  )? onCellEditorPrepared;
+  )?
+  onCellEditorPrepared;
   final void Function(
     Map<String, dynamic> row,
     int rowIndex,
     String field,
     dynamic value,
-  )? onSetSiblingField;
+  )?
+  onSetSiblingField;
   final String? Function()? getCellError;
 
   const _FitGridPlusCellEditorHost({
@@ -711,8 +722,7 @@ class _FitGridPlusCellEditorHostState
     }
 
     if (_usesFallbackTextField) {
-      final initText =
-          _currentValue?.toString() ?? widget.session.initialText;
+      final initText = _currentValue?.toString() ?? widget.session.initialText;
       _textController = TextEditingController(text: initText);
       _textController!.selection = TextSelection(
         baseOffset: 0,
@@ -739,7 +749,8 @@ class _FitGridPlusCellEditorHostState
 
   bool get _usesFallbackTextField {
     final prep = _prep;
-    if (prep != null && (prep.disabled || prep.readOnly || prep.customEditor != null)) {
+    if (prep != null &&
+        (prep.disabled || prep.readOnly || prep.customEditor != null)) {
       return false;
     }
     if (widget.column.customEditorBuilder != null ||
@@ -864,7 +875,8 @@ class _FitGridPlusCellEditorHostState
     if (col.editorType == FitGridPlusEditorType.boolean ||
         col.type == FitGridPlusColumnType.boolean) {
       final boolVal =
-          _currentValue == true || _currentValue?.toString().toLowerCase() == 'true';
+          _currentValue == true ||
+          _currentValue?.toString().toLowerCase() == 'true';
       return Center(
         child: Checkbox(
           value: boolVal,
@@ -886,7 +898,8 @@ class _FitGridPlusCellEditorHostState
       }
 
       if (options.isNotEmpty) {
-        final currentStr = _currentValue?.toString() ?? widget.session.initialText;
+        final currentStr =
+            _currentValue?.toString() ?? widget.session.initialText;
         final effectiveVal = options.contains(currentStr) ? currentStr : null;
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -917,7 +930,8 @@ class _FitGridPlusCellEditorHostState
         col.editorType == FitGridPlusEditorType.dateTime ||
         col.type == FitGridPlusColumnType.date ||
         col.type == FitGridPlusColumnType.datetime) {
-      final isDateTime = col.editorType == FitGridPlusEditorType.dateTime ||
+      final isDateTime =
+          col.editorType == FitGridPlusEditorType.dateTime ||
           col.type == FitGridPlusColumnType.datetime;
       String dateStr = '';
       if (_currentValue is DateTime) {
@@ -998,11 +1012,13 @@ class _FitGridPlusCellEditorHostState
           controller: _textController,
           focusNode: _textFocusNode,
           style: const TextStyle(fontSize: 12),
-          textAlign: (col.type == FitGridPlusColumnType.number ||
+          textAlign:
+              (col.type == FitGridPlusColumnType.number ||
                   col.type == FitGridPlusColumnType.currency)
               ? TextAlign.end
               : TextAlign.start,
-          keyboardType: (col.type == FitGridPlusColumnType.number ||
+          keyboardType:
+              (col.type == FitGridPlusColumnType.number ||
                   col.type == FitGridPlusColumnType.currency)
               ? const TextInputType.numberWithOptions(
                   decimal: true,

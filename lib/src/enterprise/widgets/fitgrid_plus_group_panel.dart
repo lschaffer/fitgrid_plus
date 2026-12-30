@@ -171,14 +171,15 @@ class FitGridPlusGroupPanel extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               ...groups.map((field) {
-                final col = controller.columns
-                    .where(
-                      (c) =>
-                          c.field == field ||
-                          c.field.toLowerCase() == field.toLowerCase() ||
-                          c.title.toLowerCase() == field.toLowerCase(),
-                    )
-                    .firstOrNull ??
+                final col =
+                    controller.columns
+                        .where(
+                          (c) =>
+                              c.field == field ||
+                              c.field.toLowerCase() == field.toLowerCase() ||
+                              c.title.toLowerCase() == field.toLowerCase(),
+                        )
+                        .firstOrNull ??
                     FitGridPlusColumn(
                       field: field,
                       title: field,

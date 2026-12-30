@@ -19,6 +19,7 @@ import '../models/fitgrid_plus_context_action.dart';
 import '../models/fitgrid_plus_data_auditor.dart';
 import '../models/fitgrid_plus_data_source.dart';
 import '../models/fitgrid_plus_dynamic_datasource.dart';
+import '../models/fitgrid_plus_edit_history.dart';
 import '../models/fitgrid_plus_editing_options.dart';
 import '../models/fitgrid_plus_events.dart';
 import '../models/fitgrid_plus_filter_builder_options.dart';
@@ -27,6 +28,7 @@ import '../models/fitgrid_plus_master_detail.dart';
 import '../models/fitgrid_plus_pivot.dart';
 import '../models/fitgrid_plus_range_summary.dart';
 import '../models/fitgrid_plus_view_mode.dart';
+import '../widgets/fitgrid_plus_column_chooser_dialog.dart';
 import '../widgets/fitgrid_plus_column_editor_dialog.dart';
 import '../widgets/fitgrid_plus_columns_editor_dialog.dart';
 import '../widgets/fitgrid_plus_data_auditor_dialog.dart';
@@ -74,10 +76,184 @@ class FitGridPlusController extends ChangeNotifier {
       const FitGridPlusFilterPanelOptions();
   void Function(List<dynamic>? filterExpression)? _onFilterValueChanged;
   FitGridPlusEvents _events = const FitGridPlusEvents();
+  final FitGridPlusEditHistory _editHistory = FitGridPlusEditHistory();
+  bool _enableUndoRedo = true;
+  bool _isReplayingHistory = false;
+  final Map<String, FitGridFreeze> _columnFreezes = {};
+  bool _showColumnChooserButton = true;
   bool _lastSaveWasCanceled = false;
   List<FitGridSortKey> _lastEmittedSortKeys = const [];
   int _lastEmittedPageIndex = 0;
   int _lastEmittedPageSize = 25;
+
+  /// Enterprise edit history powering undo/redo across Cell, Row, and Form modes.
+  FitGridPlusEditHistory get editHistory => _editHistory;
+
+  /// Whether undo/redo tracking is enabled for local edits.
+  bool get enableUndoRedo => _enableUndoRedo;
+  set enableUndoRedo(bool value) {
+    if (_enableUndoRedo == value) return;
+    _enableUndoRedo = value;
+    notifyListeners();
+  }
+
+  /// Whether at least one edit step can be undone.
+  bool get canUndo =>
+      _editHistory.canUndo || (_fitController?.history.canUndo ?? false);
+
+  /// Whether at least one undone edit step can be redone.
+  bool get canRedo =>
+      _editHistory.canRedo || (_fitController?.history.canRedo ?? false);
+
+  /// Whether the Column Chooser & Pinning button is shown in the toolbar.
+  bool get showColumnChooserButton => _showColumnChooserButton;
+  set showColumnChooserButton(bool value) {
+    if (_showColumnChooserButton == value) return;
+    _showColumnChooserButton = value;
+    notifyListeners();
+  }
+
+  /// Clears the undo/redo history stack.
+  void clearEditHistory() {
+    _editHistory.clear();
+    _fitController?.history.clear();
+    notifyListeners();
+  }
+
+  /// Reverts the most recent local edit (cell update, row update, insert, or delete).
+  bool undo() {
+    if (isReadonly || _fitController == null) return false;
+    final entry = _editHistory.takeUndo();
+    if (entry == null) {
+      return _fitController!.undo();
+    }
+    _applyHistoryEntry(entry, isUndo: true);
+    return true;
+  }
+
+  /// Reapplies the most recently undone local edit.
+  bool redo() {
+    if (isReadonly || _fitController == null) return false;
+    final entry = _editHistory.takeRedo();
+    if (entry == null) {
+      return _fitController!.redo();
+    }
+    _applyHistoryEntry(entry, isUndo: false);
+    return true;
+  }
+
+  int _findRowIndexForHistory(
+    List<Map<String, dynamic>> allRows,
+    Map<String, dynamic>? expectedRow,
+    int fallbackIndex,
+  ) {
+    if (expectedRow != null) {
+      for (var i = 0; i < allRows.length; i++) {
+        if (mapEquals(allRows[i], expectedRow)) return i;
+      }
+      for (final keyField in const ['id', 'ID', 'OrderID', 'Order ID']) {
+        if (expectedRow.containsKey(keyField) &&
+            expectedRow[keyField] != null) {
+          final targetId = expectedRow[keyField];
+          for (var i = 0; i < allRows.length; i++) {
+            if (allRows[i][keyField] == targetId) return i;
+          }
+        }
+      }
+    }
+    if (allRows.isEmpty) return -1;
+    return fallbackIndex.clamp(0, allRows.length - 1);
+  }
+
+  void _applyHistoryEntry(
+    FitGridPlusHistoryEntry entry, {
+    required bool isUndo,
+  }) {
+    final fc = _fitController;
+    if (fc == null) return;
+    _isReplayingHistory = true;
+    try {
+      final allRows = List<Map<String, dynamic>>.from(fc.data.rows);
+      switch (entry.type) {
+        case FitGridPlusHistoryActionType.rowInsert:
+          if (isUndo) {
+            final idx = _findRowIndexForHistory(
+              allRows,
+              entry.afterRow,
+              entry.rowIndex,
+            );
+            if (idx >= 0 && idx < allRows.length) {
+              allRows.removeAt(idx);
+            }
+          } else if (entry.afterRow != null) {
+            final insertAt = entry.rowIndex.clamp(0, allRows.length);
+            allRows.insert(
+              insertAt,
+              Map<String, dynamic>.from(entry.afterRow!),
+            );
+          }
+          break;
+        case FitGridPlusHistoryActionType.rowDelete:
+          if (isUndo && entry.beforeRow != null) {
+            final insertAt = entry.rowIndex.clamp(0, allRows.length);
+            allRows.insert(
+              insertAt,
+              Map<String, dynamic>.from(entry.beforeRow!),
+            );
+          } else {
+            final idx = _findRowIndexForHistory(
+              allRows,
+              entry.beforeRow,
+              entry.rowIndex,
+            );
+            if (idx >= 0 && idx < allRows.length) {
+              allRows.removeAt(idx);
+            }
+          }
+          break;
+        case FitGridPlusHistoryActionType.cellUpdate:
+        case FitGridPlusHistoryActionType.rowUpdate:
+          final searchRow = isUndo ? entry.afterRow : entry.beforeRow;
+          final targetRow = isUndo ? entry.beforeRow : entry.afterRow;
+          if (targetRow != null) {
+            final idx = _findRowIndexForHistory(
+              allRows,
+              searchRow,
+              entry.rowIndex,
+            );
+            if (idx >= 0 && idx < allRows.length) {
+              allRows[idx] = Map<String, dynamic>.from(targetRow);
+            }
+          }
+          break;
+      }
+
+      fc.data.rows = allRows;
+      if (_dataSource is LocalFitGridPlusDataSource) {
+        (_dataSource as LocalFitGridPlusDataSource).setData(allRows);
+      }
+      if (_activeDynamicDatasource != null &&
+          !_activeDynamicDatasource!.isReadonly) {
+        FitGridPlusDynamicStorage.updateDataRows(
+          _activeDynamicDatasource!.name,
+          allRows,
+        );
+      }
+      logEditEvent(
+        FitGridPlusEditEvent(
+          action: isUndo ? 'undo' : 'redo',
+          rowIndex: entry.rowIndex,
+          field: entry.field,
+          message:
+              '${isUndo ? 'Undid' : 'Redid'}: ${entry.description.isNotEmpty ? entry.description : entry.type.name}',
+          data: isUndo ? entry.beforeRow : entry.afterRow,
+        ),
+      );
+      notifyListeners();
+    } finally {
+      _isReplayingHistory = false;
+    }
+  }
 
   /// Active event callbacks configured on this grid.
   FitGridPlusEvents get events => _events;
@@ -379,17 +555,22 @@ class FitGridPlusController extends ChangeNotifier {
       effectiveCol = col.copyWith(visual: visual, cellStyle: cellStyle);
     }
 
-    final enableCellLifecycle = !isReadonly &&
+    final enableCellLifecycle =
+        !isReadonly &&
         !isPivotActive &&
         _editingOptions.enabled &&
         _editingOptions.mode == FitGridPlusEditMode.cell &&
         effectiveCol.isEditable;
 
     if (!enableCellLifecycle) {
-      return effectiveCol.toFitGridColumn();
+      final base = effectiveCol.toFitGridColumn();
+      final freezeOverride = _columnFreezes[effectiveCol.field];
+      return freezeOverride != null
+          ? base.copyWith(freeze: freezeOverride)
+          : base;
     }
 
-    return effectiveCol.toFitGridColumn(
+    final builtCol = effectiveCol.toFitGridColumn(
       onPrepareCellEditor: (row, rowIndex, column, value, setValue) {
         final prep = FitGridPlusEditorPreparingEvent(
           row: row,
@@ -434,6 +615,10 @@ class FitGridPlusController extends ChangeNotifier {
       },
       getCellError: () => _fitController?.editing.error,
     );
+    final freezeOverride = _columnFreezes[effectiveCol.field];
+    return freezeOverride != null
+        ? builtCol.copyWith(freeze: freezeOverride)
+        : builtCol;
   }
 
   void _syncEffectiveColumns() {
@@ -506,8 +691,9 @@ class FitGridPlusController extends ChangeNotifier {
     final pendingIdx = _pendingNewRow == null
         ? -1
         : currentRows.indexOf(_pendingNewRow!);
-    final adjustedPreviewIdx =
-        (pendingIdx >= 0 && pendingIdx < rowIndex) ? rowIndex - 1 : rowIndex;
+    final adjustedPreviewIdx = (pendingIdx >= 0 && pendingIdx < rowIndex)
+        ? rowIndex - 1
+        : rowIndex;
     if (adjustedPreviewIdx >= 0 && adjustedPreviewIdx < currentRows.length) {
       final previewRow = currentRows[adjustedPreviewIdx];
       if (!identical(previewRow, _pendingNewRow)) {
@@ -689,10 +875,7 @@ class FitGridPlusController extends ChangeNotifier {
       ),
     );
     _events.onEditCanceled?.call(
-      FitGridPlusEditCanceledEvent(
-        rowIndex: prevIdx,
-        isNewRow: wasAdding,
-      ),
+      FitGridPlusEditCanceledEvent(rowIndex: prevIdx, isNewRow: wasAdding),
     );
     notifyListeners();
   }
@@ -752,7 +935,8 @@ class FitGridPlusController extends ChangeNotifier {
           ..clear()
           ..addAll(valEvent.brokenRules);
         if (!valEvent.isValid || _validationErrors.isNotEmpty) {
-          final err = valEvent.errorText ??
+          final err =
+              valEvent.errorText ??
               (_validationErrors.isNotEmpty
                   ? _validationErrors.values.first
                   : 'Row validation failed');
@@ -781,7 +965,10 @@ class FitGridPlusController extends ChangeNotifier {
 
       // 3. beforeSave legacy hook
       if (_editingOptions.beforeSave != null) {
-        final err = await _editingOptions.beforeSave!(originalRow, workingDraft);
+        final err = await _editingOptions.beforeSave!(
+          originalRow,
+          workingDraft,
+        );
         if (err != null) {
           logEditEvent(
             FitGridPlusEditEvent(
@@ -857,7 +1044,9 @@ class FitGridPlusController extends ChangeNotifier {
       final targetIndex = _editingRowIndex;
 
       // 7. Update data in FitGridController and DataSource
-      final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
+      final allRows = List<Map<String, dynamic>>.from(
+        _fitController!.data.rows,
+      );
       late Map<String, dynamic> committedRow;
       if (isAdding) {
         var newRow = Map<String, dynamic>.from(workingDraft);
@@ -931,6 +1120,25 @@ class FitGridPlusController extends ChangeNotifier {
                     : allRows.length - 1))
           : (targetIndex ?? 0);
 
+      if (_enableUndoRedo && !_isReplayingHistory && !isRemotePaged) {
+        _editHistory.record(
+          FitGridPlusHistoryEntry(
+            type: isAdding
+                ? FitGridPlusHistoryActionType.rowInsert
+                : FitGridPlusHistoryActionType.rowUpdate,
+            rowIndex: isAdding
+                ? (insertedIndex < 0 ? 0 : insertedIndex)
+                : (targetIndex ?? 0),
+            beforeRow: isAdding ? null : Map<String, dynamic>.from(originalRow),
+            afterRow: Map<String, dynamic>.from(savedRow),
+            timestamp: DateTime.now(),
+            description: isAdding
+                ? 'Added new record'
+                : 'Updated row #${targetIndex ?? 0}',
+          ),
+        );
+      }
+
       _editingRowIndex = null;
       _isAddingRow = false;
       _draftRow = null;
@@ -970,7 +1178,9 @@ class FitGridPlusController extends ChangeNotifier {
       _events.onSaved?.call(
         FitGridPlusSavedEvent(
           changeType: changeType,
-          rowIndex: isAdding ? (insertedIndex < 0 ? 0 : insertedIndex) : targetIndex,
+          rowIndex: isAdding
+              ? (insertedIndex < 0 ? 0 : insertedIndex)
+              : targetIndex,
           row: savedRow,
           oldRow: isAdding ? null : originalRow,
           changes: changes,
@@ -982,11 +1192,7 @@ class FitGridPlusController extends ChangeNotifier {
       return null;
     } catch (e, st) {
       _events.onDataErrorOccurred?.call(
-        FitGridPlusDataErrorEvent(
-          error: e,
-          stackTrace: st,
-          operation: op,
-        ),
+        FitGridPlusDataErrorEvent(error: e, stackTrace: st, operation: op),
       );
       logEditEvent(
         FitGridPlusEditEvent(
@@ -1022,9 +1228,7 @@ class FitGridPlusController extends ChangeNotifier {
 
     try {
       final colErr = column.validate(newValue);
-      final broken = <String, String>{
-        column.field: ?colErr,
-      };
+      final broken = <String, String>{column.field: ?colErr};
 
       if (_events.onRowValidating != null) {
         final valEvent = FitGridPlusRowValidatingEvent(
@@ -1038,7 +1242,8 @@ class FitGridPlusController extends ChangeNotifier {
         );
         await _events.onRowValidating!(valEvent);
         if (!valEvent.isValid || valEvent.brokenRules.isNotEmpty) {
-          final err = valEvent.errorText ??
+          final err =
+              valEvent.errorText ??
               (valEvent.brokenRules.isNotEmpty
                   ? valEvent.brokenRules.values.first
                   : 'Cell validation failed');
@@ -1102,7 +1307,9 @@ class FitGridPlusController extends ChangeNotifier {
         }
       }
 
-      final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
+      final allRows = List<Map<String, dynamic>>.from(
+        _fitController!.data.rows,
+      );
       final globalIdx = allRows.indexOf(row);
       if (globalIdx != -1) {
         row.addAll(committedRow);
@@ -1126,6 +1333,19 @@ class FitGridPlusController extends ChangeNotifier {
       }
 
       final savedSnapshot = Map<String, dynamic>.from(row);
+      if (_enableUndoRedo && !_isReplayingHistory && !isRemotePaged) {
+        _editHistory.record(
+          FitGridPlusHistoryEntry(
+            type: FitGridPlusHistoryActionType.cellUpdate,
+            rowIndex: rowIndex,
+            field: column.field,
+            beforeRow: Map<String, dynamic>.from(oldData),
+            afterRow: Map<String, dynamic>.from(savedSnapshot),
+            timestamp: DateTime.now(),
+            description: 'Updated "${column.field}" on row #$rowIndex',
+          ),
+        );
+      }
       column.onChanged?.call(savedSnapshot[column.field], row);
       _editingOptions.commit?.call(column.field, savedSnapshot[column.field]);
 
@@ -1260,7 +1480,9 @@ class FitGridPlusController extends ChangeNotifier {
         final removed = await asyncDs.remove!(key, targetRow);
         if (!removed) return false;
       }
-      final allRows = List<Map<String, dynamic>>.from(_fitController!.data.rows);
+      final allRows = List<Map<String, dynamic>>.from(
+        _fitController!.data.rows,
+      );
       allRows.remove(targetRow);
       _fitController!.data.rows = allRows;
       if (_dataSource is LocalFitGridPlusDataSource) {
@@ -1281,6 +1503,18 @@ class FitGridPlusController extends ChangeNotifier {
           targetRow['id'] ??
           targetRow['ID'] ??
           '#$rowIndex';
+      if (_enableUndoRedo && !_isReplayingHistory && !isRemotePaged) {
+        _editHistory.record(
+          FitGridPlusHistoryEntry(
+            type: FitGridPlusHistoryActionType.rowDelete,
+            rowIndex: rowIndex,
+            beforeRow: Map<String, dynamic>.from(rowSnapshot),
+            afterRow: null,
+            timestamp: DateTime.now(),
+            description: 'Deleted row #$rowIndex ($idVal)',
+          ),
+        );
+      }
       logEditEvent(
         FitGridPlusEditEvent(
           action: 'delete',
@@ -1457,7 +1691,11 @@ class FitGridPlusController extends ChangeNotifier {
   void scrollToColumn(String columnId, {double padding = 60.0}) {
     if (_fitController != null) {
       final currentRow = _editingRowIndex ?? 0;
-      _fitController!.scrollTo(currentRow, columnId: columnId, padding: padding);
+      _fitController!.scrollTo(
+        currentRow,
+        columnId: columnId,
+        padding: padding,
+      );
     }
   }
 
@@ -1479,7 +1717,10 @@ class FitGridPlusController extends ChangeNotifier {
   int _lastRemotePageSize = 25;
 
   /// Builds the current [FitGridPlusLoadOptions] reflecting active pagination, sorting, filtering, and search state.
-  FitGridPlusLoadOptions buildLoadOptions({int? pageOverride, int? pageSizeOverride}) {
+  FitGridPlusLoadOptions buildLoadOptions({
+    int? pageOverride,
+    int? pageSizeOverride,
+  }) {
     final effectivePageSize = pageSizeOverride ?? pageSize;
     final effectivePage = pageOverride ?? page;
     final skip = (effectivePage - 1).clamp(0, 1 << 30) * effectivePageSize;
@@ -1511,9 +1752,8 @@ class FitGridPlusController extends ChangeNotifier {
       final op = (entry.value['operator'] as String?) ?? 'contains';
       final val = entry.value['value'];
       final val2 = entry.value['value2'];
-      final vals = (entry.value['values'] as List?)
-              ?.map((e) => e.toString())
-              .toList() ??
+      final vals =
+          (entry.value['values'] as List?)?.map((e) => e.toString()).toList() ??
           const <String>[];
       if (op == 'isEmpty' ||
           op == 'isNotEmpty' ||
@@ -1547,7 +1787,10 @@ class FitGridPlusController extends ChangeNotifier {
   }
 
   /// Triggers an asynchronous server/remote page load when bound to [AsyncPagedFitGridPlusDataSource] or [LazyFitGridPlusDataSource].
-  Future<void> reloadRemotePage({bool resetToFirstPage = false, bool debounced = false}) async {
+  Future<void> reloadRemotePage({
+    bool resetToFirstPage = false,
+    bool debounced = false,
+  }) async {
     if (!isRemotePaged || _disposed) return;
 
     if (resetToFirstPage && _fitController != null) {
@@ -1602,7 +1845,9 @@ class FitGridPlusController extends ChangeNotifier {
           _fitController!.remoteOperations = true;
           final total = lazyDs.totalRowCount > 0
               ? lazyDs.totalRowCount
-              : (options.skip + rows.length + (rows.length >= options.pageSize ? options.pageSize : 0));
+              : (options.skip +
+                    rows.length +
+                    (rows.length >= options.pageSize ? options.pageSize : 0));
           _fitController!.pagination.removeListener(_onFitPaginationChanged);
           _fitController!.pagination.rowCount = total;
           _fitController!.pagination.addListener(_onFitPaginationChanged);
@@ -1678,7 +1923,8 @@ class FitGridPlusController extends ChangeNotifier {
     final p = _fitController!.pagination;
     _emitPageChanged();
     if (isRemotePaged &&
-        (p.pageIndex != _lastRemotePageIndex || p.pageSize != _lastRemotePageSize)) {
+        (p.pageIndex != _lastRemotePageIndex ||
+            p.pageSize != _lastRemotePageSize)) {
       final sizeChanged = p.pageSize != _lastRemotePageSize;
       _lastRemotePageIndex = p.pageIndex;
       _lastRemotePageSize = p.pageSize;
@@ -1700,8 +1946,10 @@ class FitGridPlusController extends ChangeNotifier {
           _activeSortColumn = currentSortKeys.isNotEmpty
               ? currentSortKeys.first.columnId
               : null;
-          _isSortDescending = currentSortKeys.isNotEmpty &&
-              currentSortKeys.first.direction == FitGridSortDirection.descending;
+          _isSortDescending =
+              currentSortKeys.isNotEmpty &&
+              currentSortKeys.first.direction ==
+                  FitGridSortDirection.descending;
           reloadRemotePage(resetToFirstPage: true);
           return;
         }
@@ -1769,10 +2017,14 @@ class FitGridPlusController extends ChangeNotifier {
 
     _lastRemotePageIndex = _fitController!.pagination.pageIndex;
     _lastRemotePageSize = _fitController!.pagination.pageSize;
-    _lastRemoteSortKeys = List<FitGridSortKey>.of(_fitController!.data.sortKeys);
+    _lastRemoteSortKeys = List<FitGridSortKey>.of(
+      _fitController!.data.sortKeys,
+    );
     _lastEmittedPageIndex = _fitController!.pagination.pageIndex;
     _lastEmittedPageSize = _fitController!.pagination.pageSize;
-    _lastEmittedSortKeys = List<FitGridSortKey>.of(_fitController!.data.sortKeys);
+    _lastEmittedSortKeys = List<FitGridSortKey>.of(
+      _fitController!.data.sortKeys,
+    );
 
     // Column width overrides
     for (final col in _columns) {
@@ -2560,6 +2812,7 @@ class FitGridPlusController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _remoteDebounceTimer?.cancel();
+    _editHistory.dispose();
     _fitController?.data.removeListener(_onFitControllerChanged);
     _fitController?.columns.removeListener(_onFitControllerChanged);
     _fitController?.filter.removeListener(_onFitFilterChanged);
@@ -3387,8 +3640,7 @@ class FitGridPlusController extends ChangeNotifier {
     if (_fitController != null) {
       _isApplyingFilters = true;
       try {
-        for (final existing
-            in _fitController!.filter.filters.keys.toList()) {
+        for (final existing in _fitController!.filter.filters.keys.toList()) {
           if (!projected.containsKey(existing)) {
             _fitController!.filter.setFilter(existing, null);
           }
@@ -3405,8 +3657,7 @@ class FitGridPlusController extends ChangeNotifier {
       final f = entry.value;
       _activeFilters[entry.key] = {
         'operator': f.operator.name,
-        'value':
-            f.value ?? (f.values.isNotEmpty ? f.values.join(', ') : null),
+        'value': f.value ?? (f.values.isNotEmpty ? f.values.join(', ') : null),
         if (f.value2 != null) 'value2': f.value2,
         if (f.values.isNotEmpty) 'values': f.values.toList(),
       };
@@ -4330,6 +4581,220 @@ class FitGridPlusController extends ChangeNotifier {
     return _fitController?.columns.isResized(actual) ?? false;
   }
 
+  /// Returns the active [FitGridFreeze] pinning state for [field].
+  FitGridFreeze columnFreeze(String field) {
+    final actual = _resolveField(field) ?? field;
+    if (_columnFreezes.containsKey(actual)) {
+      return _columnFreezes[actual]!;
+    }
+    final fc = _fitController;
+    if (fc != null) {
+      for (final col in fc.columns.columns) {
+        if (col.id == actual) return col.freeze;
+      }
+    }
+    return FitGridFreeze.none;
+  }
+
+  /// Updates the pinning state ([FitGridFreeze.none], `start`, or `end`) for [field].
+  void setColumnFreeze(String field, FitGridFreeze freeze) {
+    final actual = _resolveField(field) ?? field;
+    _columnFreezes[actual] = freeze;
+    _fitController?.columns.setFreeze(actual, freeze);
+    notifyListeners();
+  }
+
+  /// Pins [field] to the start/left edge of the grid.
+  void pinColumnLeft(String field) =>
+      setColumnFreeze(field, FitGridFreeze.start);
+
+  /// Pins [field] to the end/right edge of the grid.
+  void pinColumnRight(String field) =>
+      setColumnFreeze(field, FitGridFreeze.end);
+
+  /// Removes any left/right pin from [field].
+  void unpinColumn(String field) => setColumnFreeze(field, FitGridFreeze.none);
+
+  /// Reorders a column from [oldIndex] to [newIndex].
+  ///
+  /// When [adjustForRemoval] is `true` (default, matching `ReorderableListView.onReorder`),
+  /// decrements [newIndex] when moving downward. Set to `false` when using
+  /// `ReorderableListView.onReorderItem`.
+  void reorderColumn(
+    int oldIndex,
+    int newIndex, {
+    bool adjustForRemoval = true,
+  }) {
+    if (oldIndex < 0 || oldIndex >= _columns.length) return;
+    var targetIndex = newIndex;
+    if (adjustForRemoval && oldIndex < targetIndex) targetIndex -= 1;
+    targetIndex = targetIndex.clamp(0, _columns.length - 1);
+    if (oldIndex == targetIndex) return;
+    final mutable = List<FitGridPlusColumn>.from(_columns);
+    final moved = mutable.removeAt(oldIndex);
+    mutable.insert(targetIndex, moved);
+    _columns = mutable;
+    _syncEffectiveColumns();
+    _events.onColumnMoved?.call(
+      FitGridPlusColumnMovedEvent(
+        column: moved,
+        field: moved.field,
+        fromIndex: oldIndex,
+        toIndex: targetIndex,
+      ),
+    );
+    notifyListeners();
+  }
+
+  /// Applies an explicit column ordering matching [orderedFields].
+  void setColumnOrder(List<String> orderedFields) {
+    if (_columns.isEmpty || orderedFields.isEmpty) return;
+    final byField = {for (final c in _columns) c.field: c};
+    final reordered = <FitGridPlusColumn>[];
+    final seen = <String>{};
+    for (final raw in orderedFields) {
+      final resolved = _resolveField(raw) ?? raw;
+      final col = byField[resolved];
+      if (col != null && seen.add(col.field)) {
+        reordered.add(col);
+      }
+    }
+    for (final col in _columns) {
+      if (seen.add(col.field)) {
+        reordered.add(col);
+      }
+    }
+    _columns = reordered;
+    _syncEffectiveColumns();
+    notifyListeners();
+  }
+
+  /// Resets column visibility, left/right pinning, and width overrides.
+  void resetColumnLayout() {
+    _columnFreezes.clear();
+    _hiddenFields.clear();
+    final fc = _fitController;
+    if (fc != null) {
+      fc.columns.showAll();
+      for (final col in fc.columns.columns) {
+        fc.columns.setFreeze(col.id, FitGridFreeze.none);
+      }
+      fc.columns.autoSizeAll();
+    }
+    _syncEffectiveColumns();
+    notifyListeners();
+  }
+
+  /// Opens the interactive [FitGridPlusColumnChooserDialog] for visibility, reorder, and pinning.
+  Future<void> showColumnChooserDialog(BuildContext context) {
+    return FitGridPlusColumnChooserDialog.show(context, this);
+  }
+
+  /// Generates RFC-4180 compliant CSV text for visible columns.
+  ///
+  /// When [filteredOnly] is `true`, only currently filtered/visible view rows are exported.
+  String exportCsv({
+    bool filteredOnly = true,
+    String delimiter = ',',
+    bool includeHeaders = true,
+  }) {
+    final visibleFields = visibleColumns.toSet();
+    final cols = _columns
+        .where((c) => visibleFields.contains(c.field) || visibleFields.isEmpty)
+        .toList();
+    final sourceRows = filteredOnly
+        ? (_fitController?.data.view ?? rows)
+        : (_fitController?.data.rows ?? rows);
+
+    String escapeCell(String raw) {
+      if (raw.contains(delimiter) ||
+          raw.contains('"') ||
+          raw.contains('\n') ||
+          raw.contains('\r')) {
+        return '"${raw.replaceAll('"', '""')}"';
+      }
+      return raw;
+    }
+
+    final buffer = StringBuffer();
+    if (includeHeaders && cols.isNotEmpty) {
+      buffer.writeln(cols.map((c) => escapeCell(c.title)).join(delimiter));
+    }
+    for (final row in sourceRows) {
+      buffer.writeln(
+        cols
+            .map((c) => escapeCell(row[c.field]?.toString() ?? ''))
+            .join(delimiter),
+      );
+    }
+    return buffer.toString();
+  }
+
+  /// Exports visible grid rows to a UTF-8 `.csv` file via the platform save dialog.
+  Future<String?> exportCsvWithSaveDialog({
+    String? fileName,
+    bool filteredOnly = true,
+    String delimiter = ',',
+    bool includeHeaders = true,
+  }) async {
+    final rawName = (fileName != null && fileName.trim().isNotEmpty)
+        ? fileName.trim()
+        : 'grid_export_${DateTime.now().millisecondsSinceEpoch}';
+    final sourceRows = filteredOnly
+        ? (_fitController?.data.view ?? rows)
+        : (_fitController?.data.rows ?? rows);
+    final exportEvent = FitGridPlusExportEvent(
+      format: FitGridPlusExportFormat.csv,
+      fileName: rawName,
+      selectedOnly: false,
+      rowCount: sourceRows.length,
+    );
+    if (_events.onExporting != null) {
+      await _events.onExporting!(exportEvent);
+      if (exportEvent.cancel) return null;
+    }
+    try {
+      final csvText = exportCsv(
+        filteredOnly: filteredOnly,
+        delimiter: delimiter,
+        includeHeaders: includeHeaders,
+      );
+      final bytes = Uint8List.fromList(utf8.encode(csvText));
+      final cleanName = exportEvent.fileName.replaceAll(
+        RegExp(r'\.csv$', caseSensitive: false),
+        '',
+      );
+      String? savedPath;
+      try {
+        savedPath = await FileSaver.instance.saveAs(
+          name: cleanName,
+          bytes: bytes,
+          fileExtension: 'csv',
+          mimeType: MimeType.csv,
+          dialogTitle: 'Export Grid Data to CSV',
+        );
+      } catch (_) {
+        savedPath = await FileSaver.instance.saveFile(
+          name: cleanName,
+          bytes: bytes,
+          fileExtension: 'csv',
+          mimeType: MimeType.csv,
+        );
+      }
+      _events.onExported?.call(exportEvent);
+      return savedPath;
+    } catch (e, st) {
+      _events.onDataErrorOccurred?.call(
+        FitGridPlusDataErrorEvent(
+          error: e,
+          stackTrace: st,
+          operation: FitGridPlusDataOperation.export,
+        ),
+      );
+      rethrow;
+    }
+  }
+
   /// Toggles visibility of inline filter row.
   void toggleFilterRow() {
     _showColumnFilterRow = !_showColumnFilterRow;
@@ -4412,6 +4877,10 @@ class FitGridPlusController extends ChangeNotifier {
       if (_filterNode != null) 'filterValue': _filterNode!.toExpression(),
       'visibleColumns': visibleColumns,
       'hiddenColumns': hiddenColumns,
+      'columnOrder': _columns.map((c) => c.field).toList(),
+      'columnFreezes': {
+        for (final entry in _columnFreezes.entries) entry.key: entry.value.name,
+      },
       'sorts':
           _fitController != null && _fitController!.data.sortKeys.isNotEmpty
           ? _fitController!.data.sortKeys
@@ -4471,6 +4940,30 @@ class FitGridPlusController extends ChangeNotifier {
         }
       } catch (e) {
         debugPrint('Error restoring FitGridSavedState: $e');
+      }
+    }
+
+    if (settings['columnOrder'] is List) {
+      final order = (settings['columnOrder'] as List)
+          .map((e) => e.toString())
+          .toList();
+      if (order.isNotEmpty) {
+        setColumnOrder(order);
+      }
+    }
+    if (settings['columnFreezes'] is Map) {
+      _columnFreezes.clear();
+      final freezesMap = settings['columnFreezes'] as Map;
+      for (final entry in freezesMap.entries) {
+        final name = entry.value?.toString() ?? 'none';
+        final freeze = FitGridFreeze.values.firstWhere(
+          (f) => f.name == name,
+          orElse: () => FitGridFreeze.none,
+        );
+        final actual =
+            _resolveField(entry.key.toString()) ?? entry.key.toString();
+        _columnFreezes[actual] = freeze;
+        _fitController?.columns.setFreeze(actual, freeze);
       }
     }
 

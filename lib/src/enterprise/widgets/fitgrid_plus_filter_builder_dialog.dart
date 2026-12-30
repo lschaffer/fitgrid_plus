@@ -347,7 +347,11 @@ class _FitGridPlusFilterBuilderState extends State<FitGridPlusFilterBuilder> {
                       height: 34,
                       child: Row(
                         children: [
-                          Icon(Icons.delete_outline, size: 16, color: removeColor),
+                          Icon(
+                            Icons.delete_outline,
+                            size: 16,
+                            color: removeColor,
+                          ),
                           const SizedBox(width: 8),
                           Text(
                             'Remove Group',
@@ -445,21 +449,17 @@ class _FitGridPlusFilterBuilderState extends State<FitGridPlusFilterBuilder> {
             margin: const EdgeInsets.only(left: 10),
             padding: const EdgeInsets.only(left: 14),
             decoration: BoxDecoration(
-              border: Border(
-                left: BorderSide(color: guideColor, width: 1.5),
-              ),
+              border: Border(left: BorderSide(color: guideColor, width: 1.5)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (var i = 0; i < group.children.length; i++)
-                  _buildChildNode(
-                    context,
-                    group.children[i],
-                    [...path, i],
-                    depth + 1,
-                  ),
+                  _buildChildNode(context, group.children[i], [
+                    ...path,
+                    i,
+                  ], depth + 1),
               ],
             ),
           ),
@@ -514,12 +514,8 @@ class _FitGridPlusFilterBuilderState extends State<FitGridPlusFilterBuilder> {
     final removeColor = isDark
         ? const Color(0xFFF28B82)
         : const Color(0xFFD9534F);
-    final fieldBg = isDark
-        ? const Color(0xFF1E3A5F)
-        : const Color(0xFFCEE3F8);
-    final fieldFg = isDark
-        ? const Color(0xFF9ECAFF)
-        : const Color(0xFF144B80);
+    final fieldBg = isDark ? const Color(0xFF1E3A5F) : const Color(0xFFCEE3F8);
+    final fieldFg = isDark ? const Color(0xFF9ECAFF) : const Color(0xFF144B80);
     final opBg = isDark ? const Color(0xFF1E4328) : const Color(0xFFD0EAD5);
     final opFg = isDark ? const Color(0xFF9CE2AC) : const Color(0xFF1E5E2E);
 
@@ -561,10 +557,7 @@ class _FitGridPlusFilterBuilderState extends State<FitGridPlusFilterBuilder> {
                         FitGridPlusFilterOperations.equals);
               _updateNodeAt(
                 path,
-                FitGridPlusFilterCondition(
-                  field: newField,
-                  operation: nextOp,
-                ),
+                FitGridPlusFilterCondition(field: newField, operation: nextOp),
               );
             },
             itemBuilder: (ctx) => [
@@ -780,10 +773,7 @@ class _FitGridPlusFilterBuilderState extends State<FitGridPlusFilterBuilder> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              'and',
-              style: TextStyle(fontSize: 12, color: hintFg),
-            ),
+            child: Text('and', style: TextStyle(fontSize: 12, color: hintFg)),
           ),
           _buildSingleValueControl(
             context,
@@ -1669,7 +1659,10 @@ class _MultiValuePickerDialogState extends State<_MultiValuePickerDialog> {
                           dense: true,
                           controlAffinity: ListTileControlAffinity.leading,
                           value: _selected.contains(item),
-                          title: Text(item, style: const TextStyle(fontSize: 13)),
+                          title: Text(
+                            item,
+                            style: const TextStyle(fontSize: 13),
+                          ),
                           onChanged: (checked) {
                             setState(() {
                               if (checked ?? false) {

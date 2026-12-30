@@ -12,6 +12,7 @@ import 'examples/mobile_card_view_example.dart';
 import 'examples/async_paged_data_example.dart';
 import 'examples/filter_builder_example.dart';
 import 'examples/events_and_custom_editors_example.dart';
+import 'examples/typed_model_productivity_example.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,7 +64,8 @@ enum ShowcaseDemo {
   excelImport(
     id: 'excel_import',
     title: 'Feature 5: Pure-Dart Excel (.xlsx) Ingestion',
-    subtitle: 'Native workbook reading, multi-sheet selection & schema inference',
+    subtitle:
+        'Native workbook reading, multi-sheet selection & schema inference',
     icon: Icons.file_present_rounded,
     badge: 'Excel I/O',
     sourceFilePath: 'example/lib/examples/excel_import_example.dart',
@@ -95,7 +97,8 @@ enum ShowcaseDemo {
   filterBuilder(
     id: 'filter_builder',
     title: 'Feature 9: Filter Builder & Panel',
-    subtitle: 'Visual condition tree, bottom filter bar, custom ops & runtime API',
+    subtitle:
+        'Visual condition tree, bottom filter bar, custom ops & runtime API',
     icon: Icons.filter_list_rounded,
     badge: 'Filtering',
     sourceFilePath: 'example/lib/examples/filter_builder_example.dart',
@@ -103,10 +106,22 @@ enum ShowcaseDemo {
   eventsAndCustomEditors(
     id: 'events_and_custom_editors',
     title: 'Feature 10: Events & Custom Editors',
-    subtitle: 'Lifecycle guards, cross-field validation, custom editors & event log',
+    subtitle:
+        'Lifecycle guards, cross-field validation, custom editors & event log',
     icon: Icons.sensors_rounded,
     badge: 'Events',
-    sourceFilePath: 'example/lib/examples/events_and_custom_editors_example.dart',
+    sourceFilePath:
+        'example/lib/examples/events_and_custom_editors_example.dart',
+  ),
+  v1Productivity(
+    id: 'v1_productivity',
+    title: 'Feature 11: Typed Models, Undo/Redo, Columns & i18n',
+    subtitle:
+        'TypedFitGridPlusDataSource<T>, pinning, Ctrl+Z/Y, F2, CSV & EN/DE',
+    icon: Icons.workspace_premium_rounded,
+    badge: 'v1.0',
+    sourceFilePath:
+        'example/lib/examples/typed_model_productivity_example.dart',
   );
 
   final String id;
@@ -125,7 +140,8 @@ enum ShowcaseDemo {
     required this.sourceFilePath,
   });
 
-  String get githubSourceUrl => '$kFitGridPlusRepoUrl/blob/main/$sourceFilePath';
+  String get githubSourceUrl =>
+      '$kFitGridPlusRepoUrl/blob/main/$sourceFilePath';
 }
 
 class FitGridPlusShowcaseApp extends StatefulWidget {
@@ -138,6 +154,46 @@ class FitGridPlusShowcaseApp extends StatefulWidget {
 class _FitGridPlusShowcaseAppState extends State<FitGridPlusShowcaseApp> {
   ThemeMode _themeMode = ThemeMode.light;
   ShowcaseDemo _currentDemo = ShowcaseDemo.superstore;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentDemo = _resolveInitialDemoFromUri();
+  }
+
+  ShowcaseDemo _resolveInitialDemoFromUri() {
+    final raw = Uri.base.queryParameters['demo']?.trim().toLowerCase();
+    if (raw == null || raw.isEmpty) return ShowcaseDemo.superstore;
+    switch (raw) {
+      case 'pivot':
+        return ShowcaseDemo.superstore;
+      case 'filter':
+      case 'filter_builder':
+        return ShowcaseDemo.filterBuilder;
+      case 'events':
+      case 'editors':
+      case 'events_and_custom_editors':
+        return ShowcaseDemo.eventsAndCustomEditors;
+      case 'typed':
+      case 'v1':
+      case 'v1_productivity':
+      case 'i18n':
+        return ShowcaseDemo.v1Productivity;
+      case 'async':
+      case 'remote':
+        return ShowcaseDemo.asyncPagedData;
+      case 'excel':
+        return ShowcaseDemo.excelImport;
+      case 'cards':
+      case 'mobile':
+        return ShowcaseDemo.mobileCardView;
+      default:
+        for (final demo in ShowcaseDemo.values) {
+          if (demo.id.toLowerCase() == raw) return demo;
+        }
+        return ShowcaseDemo.superstore;
+    }
+  }
 
   void _toggleTheme() {
     setState(() {
@@ -233,7 +289,11 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
                 color: theme.colorScheme.primaryContainer,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(Icons.grid_on_rounded, size: 20, color: theme.colorScheme.primary),
+              child: Icon(
+                Icons.grid_on_rounded,
+                size: 20,
+                color: theme.colorScheme.primary,
+              ),
             ),
             const SizedBox(width: 10),
             Text(
@@ -249,13 +309,25 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
           ),
           const SizedBox(width: 4),
           IconButton(
+            tooltip: 'Open on pub.dev',
+            icon: const Icon(Icons.inventory_2_outlined, size: 20),
+            onPressed: () =>
+                launchSourceUrl('https://pub.dev/packages/fitgrid_plus'),
+          ),
+          IconButton(
             tooltip: 'Open Repository on GitHub',
             icon: const Icon(Icons.open_in_new_rounded, size: 20),
             onPressed: () => launchSourceUrl(kFitGridPlusRepoUrl),
           ),
           IconButton(
-            tooltip: widget.isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode',
-            icon: Icon(widget.isDarkMode ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+            tooltip: widget.isDarkMode
+                ? 'Switch to Light Mode'
+                : 'Switch to Dark Mode',
+            icon: Icon(
+              widget.isDarkMode
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+            ),
             onPressed: widget.onToggleTheme,
           ),
           const SizedBox(width: 8),
@@ -293,7 +365,11 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.flash_on, color: Color(0xFF0078D4), size: 20),
+                    const Icon(
+                      Icons.flash_on,
+                      color: Color(0xFF0078D4),
+                      size: 20,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -306,14 +382,17 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
                     IconButton(
                       icon: const Icon(Icons.menu_open, size: 18),
                       tooltip: 'Collapse Sidebar',
-                      onPressed: () => setState(() => _isSidebarVisible = false),
+                      onPressed: () =>
+                          setState(() => _isSidebarVisible = false),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(
                   'Pure Flutter Enterprise DataGrid with zero AI/LLM/MCP overhead.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -325,7 +404,10 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
               children: ShowcaseDemo.values.map((demo) {
                 final isSelected = demo == widget.currentDemo;
                 return Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: isSelected
                         ? theme.colorScheme.primaryContainer.withAlpha(120)
@@ -345,7 +427,9 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
                       demo.title,
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                        fontWeight: isSelected
+                            ? FontWeight.bold
+                            : FontWeight.w500,
                         color: isSelected
                             ? theme.colorScheme.primary
                             : theme.colorScheme.onSurface,
@@ -372,7 +456,9 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
                             size: 16,
                             color: isSelected
                                 ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurfaceVariant.withAlpha(160),
+                                : theme.colorScheme.onSurfaceVariant.withAlpha(
+                                    160,
+                                  ),
                           ),
                         ),
                       ),
@@ -395,7 +481,10 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
           children: [
             ListTile(
               leading: const Icon(Icons.flash_on, color: Color(0xFF0078D4)),
-              title: const Text('FitGrid Plus Gallery', style: TextStyle(fontWeight: FontWeight.bold)),
+              title: const Text(
+                'FitGrid Plus Gallery',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               trailing: IconButton(
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.of(context).pop(),
@@ -408,7 +497,11 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
                   return ListTile(
                     leading: Icon(demo.icon),
                     title: Text(demo.title),
-                    subtitle: Text(demo.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(
+                      demo.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     selected: demo == widget.currentDemo,
                     trailing: IconButton(
                       icon: const Icon(Icons.code_rounded, size: 18),
@@ -483,6 +576,11 @@ class _ShowcaseGalleryShellState extends State<ShowcaseGalleryShell> {
         );
       case ShowcaseDemo.eventsAndCustomEditors:
         return EventsAndCustomEditorsExamplePage(
+          isDarkMode: widget.isDarkMode,
+          onToggleTheme: widget.onToggleTheme,
+        );
+      case ShowcaseDemo.v1Productivity:
+        return TypedModelProductivityExamplePage(
           isDarkMode: widget.isDarkMode,
           onToggleTheme: widget.onToggleTheme,
         );

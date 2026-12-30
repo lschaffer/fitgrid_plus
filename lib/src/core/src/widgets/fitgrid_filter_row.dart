@@ -457,7 +457,9 @@ class _ChecklistButton<T> extends StatelessWidget {
                             filter.setColumnFilter(column.id, null);
                           },
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4.0,
+                            ),
                             child: Icon(
                               Icons.close,
                               size: theme.sortIconSize,

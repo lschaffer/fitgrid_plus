@@ -7,11 +7,7 @@ import 'fitgrid_plus_column.dart';
 import 'fitgrid_plus_editing_options.dart';
 
 /// Semantic row type for click and interaction events.
-enum FitGridPlusRowType {
-  data,
-  group,
-  detail,
-}
+enum FitGridPlusRowType { data, group, detail }
 
 /// Origin of a filter change on [FitGridPlus].
 enum FitGridPlusFilterSource {
@@ -22,35 +18,16 @@ enum FitGridPlusFilterSource {
 }
 
 /// Type of row mutation in save lifecycle events.
-enum FitGridPlusEditChangeType {
-  insert,
-  update,
-  remove,
-}
+enum FitGridPlusEditChangeType { insert, update, remove }
 
 /// Target area of a context menu invocation.
-enum FitGridPlusContextMenuTargetType {
-  content,
-  header,
-  footer,
-}
+enum FitGridPlusContextMenuTargetType { content, header, footer }
 
 /// Operation that produced a data or persistence error.
-enum FitGridPlusDataOperation {
-  load,
-  insert,
-  update,
-  remove,
-  export,
-}
+enum FitGridPlusDataOperation { load, insert, update, remove, export }
 
 /// File format for data export events.
-enum FitGridPlusExportFormat {
-  xlsx,
-  csv,
-  tsv,
-  json,
-}
+enum FitGridPlusExportFormat { xlsx, csv, tsv, json }
 
 // -----------------------------------------------------------------------------
 // Interaction, Focus, Selection & Context Menu Event Payloads
@@ -192,10 +169,7 @@ class FitGridPlusFocusedRowChangedEvent {
   final int? rowIndex;
   final Map<String, dynamic>? row;
 
-  const FitGridPlusFocusedRowChangedEvent({
-    this.rowIndex,
-    this.row,
-  });
+  const FitGridPlusFocusedRowChangedEvent({this.rowIndex, this.row});
 }
 
 /// Cancelable event arguments fired before displaying a context menu.
@@ -287,9 +261,7 @@ class FitGridPlusSortingChangedEvent {
 class FitGridPlusGroupingChangedEvent {
   final List<String> groupFields;
 
-  const FitGridPlusGroupingChangedEvent({
-    required this.groupFields,
-  });
+  const FitGridPlusGroupingChangedEvent({required this.groupFields});
 }
 
 /// Event arguments when active page or page size changes.
@@ -416,9 +388,7 @@ class FitGridPlusInitNewRowEvent {
   /// Mutable map pre-populated into the new row's draft values.
   final Map<String, dynamic> data;
 
-  const FitGridPlusInitNewRowEvent({
-    required this.data,
-  });
+  const FitGridPlusInitNewRowEvent({required this.data});
 }
 
 /// Cancelable event arguments before entering edit mode on a row or cell.
@@ -562,10 +532,7 @@ class FitGridPlusRowInsertingEvent {
   /// Set to `true` to cancel insertion.
   bool cancel;
 
-  FitGridPlusRowInsertingEvent({
-    required this.data,
-    this.cancel = false,
-  });
+  FitGridPlusRowInsertingEvent({required this.data, this.cancel = false});
 }
 
 /// Event fired after a new row has been inserted.
@@ -635,10 +602,7 @@ class FitGridPlusRowRemovedEvent {
   final int rowIndex;
   final Map<String, dynamic> row;
 
-  const FitGridPlusRowRemovedEvent({
-    required this.rowIndex,
-    required this.row,
-  });
+  const FitGridPlusRowRemovedEvent({required this.rowIndex, required this.row});
 }
 
 /// Event fired after an insert, update, or remove finishes committing.
@@ -682,10 +646,7 @@ class FitGridPlusEditCanceledEvent {
   final int? rowIndex;
   final bool isNewRow;
 
-  const FitGridPlusEditCanceledEvent({
-    this.rowIndex,
-    required this.isNewRow,
-  });
+  const FitGridPlusEditCanceledEvent({this.rowIndex, required this.isNewRow});
 }
 
 // -----------------------------------------------------------------------------
@@ -754,23 +715,23 @@ class FitGridPlusEvents {
   final void Function(FitGridPlusRowClickEvent event)? onRowLongPress;
   final void Function(FitGridPlusHeaderClickEvent event)? onHeaderClick;
   final void Function(FitGridPlusSelectionChangedEvent event)?
-      onSelectionChanged;
+  onSelectionChanged;
   final void Function(FitGridPlusFocusedCellChangingEvent event)?
-      onFocusedCellChanging;
+  onFocusedCellChanging;
   final void Function(FitGridPlusFocusedCellChangedEvent event)?
-      onFocusedCellChanged;
+  onFocusedCellChanged;
   final void Function(FitGridPlusFocusedRowChangingEvent event)?
-      onFocusedRowChanging;
+  onFocusedRowChanging;
   final void Function(FitGridPlusFocusedRowChangedEvent event)?
-      onFocusedRowChanged;
+  onFocusedRowChanged;
   final void Function(FitGridPlusContextMenuPreparingEvent event)?
-      onContextMenuPreparing;
+  onContextMenuPreparing;
 
   // Column, Layout, Sorting, Grouping, Paging & Row Expansion
   final void Function(FitGridPlusColumnResizedEvent event)? onColumnResized;
   final void Function(FitGridPlusColumnMovedEvent event)? onColumnMoved;
   final void Function(FitGridPlusColumnVisibilityChangedEvent event)?
-      onColumnVisibilityChanged;
+  onColumnVisibilityChanged;
   final void Function(FitGridPlusSortingChangedEvent event)? onSortingChanged;
   final void Function(FitGridPlusGroupingChangedEvent event)? onGroupingChanged;
   final void Function(FitGridPlusPageChangedEvent event)? onPageChanged;
@@ -784,7 +745,7 @@ class FitGridPlusEvents {
   final void Function(FitGridPlusFilterChangingEvent event)? onFilterChanging;
   final void Function(FitGridPlusFilterChangedEvent event)? onFilterChanged;
   final void Function(FitGridPlusFilterEnabledChangedEvent event)?
-      onFilterEnabledChanged;
+  onFilterEnabledChanged;
   final void Function(FitGridPlusSearchChangedEvent event)? onSearchChanged;
 
   // Editing & Validation Lifecycle
@@ -793,20 +754,20 @@ class FitGridPlusEvents {
   final void Function(FitGridPlusEditorPreparingEvent event)? onEditorPreparing;
   final void Function(FitGridPlusEditorPreparedEvent event)? onEditorPrepared;
   final FutureOr<void> Function(FitGridPlusRowValidatingEvent event)?
-      onRowValidating;
+  onRowValidating;
   final FutureOr<void> Function(FitGridPlusSavingEvent event)? onSaving;
   final FutureOr<void> Function(FitGridPlusRowInsertingEvent event)?
-      onRowInserting;
+  onRowInserting;
   final void Function(FitGridPlusRowInsertedEvent event)? onRowInserted;
   final FutureOr<void> Function(FitGridPlusRowUpdatingEvent event)?
-      onRowUpdating;
+  onRowUpdating;
   final void Function(FitGridPlusRowUpdatedEvent event)? onRowUpdated;
   final FutureOr<void> Function(FitGridPlusRowRemovingEvent event)?
-      onRowRemoving;
+  onRowRemoving;
   final void Function(FitGridPlusRowRemovedEvent event)? onRowRemoved;
   final void Function(FitGridPlusSavedEvent event)? onSaved;
   final FutureOr<void> Function(FitGridPlusEditCancelingEvent event)?
-      onEditCanceling;
+  onEditCanceling;
   final void Function(FitGridPlusEditCanceledEvent event)? onEditCanceled;
 
   // Data, Export & Content Lifecycle
@@ -875,19 +836,18 @@ class FitGridPlusEvents {
     void Function(FitGridPlusHeaderClickEvent event)? onHeaderClick,
     void Function(FitGridPlusSelectionChangedEvent event)? onSelectionChanged,
     void Function(FitGridPlusFocusedCellChangingEvent event)?
-        onFocusedCellChanging,
+    onFocusedCellChanging,
     void Function(FitGridPlusFocusedCellChangedEvent event)?
-        onFocusedCellChanged,
+    onFocusedCellChanged,
     void Function(FitGridPlusFocusedRowChangingEvent event)?
-        onFocusedRowChanging,
-    void Function(FitGridPlusFocusedRowChangedEvent event)?
-        onFocusedRowChanged,
+    onFocusedRowChanging,
+    void Function(FitGridPlusFocusedRowChangedEvent event)? onFocusedRowChanged,
     void Function(FitGridPlusContextMenuPreparingEvent event)?
-        onContextMenuPreparing,
+    onContextMenuPreparing,
     void Function(FitGridPlusColumnResizedEvent event)? onColumnResized,
     void Function(FitGridPlusColumnMovedEvent event)? onColumnMoved,
     void Function(FitGridPlusColumnVisibilityChangedEvent event)?
-        onColumnVisibilityChanged,
+    onColumnVisibilityChanged,
     void Function(FitGridPlusSortingChangedEvent event)? onSortingChanged,
     void Function(FitGridPlusGroupingChangedEvent event)? onGroupingChanged,
     void Function(FitGridPlusPageChangedEvent event)? onPageChanged,
@@ -899,14 +859,14 @@ class FitGridPlusEvents {
     void Function(FitGridPlusFilterChangingEvent event)? onFilterChanging,
     void Function(FitGridPlusFilterChangedEvent event)? onFilterChanged,
     void Function(FitGridPlusFilterEnabledChangedEvent event)?
-        onFilterEnabledChanged,
+    onFilterEnabledChanged,
     void Function(FitGridPlusSearchChangedEvent event)? onSearchChanged,
     void Function(FitGridPlusInitNewRowEvent event)? onInitNewRow,
     void Function(FitGridPlusEditingStartEvent event)? onEditingStart,
     void Function(FitGridPlusEditorPreparingEvent event)? onEditorPreparing,
     void Function(FitGridPlusEditorPreparedEvent event)? onEditorPrepared,
     FutureOr<void> Function(FitGridPlusRowValidatingEvent event)?
-        onRowValidating,
+    onRowValidating,
     FutureOr<void> Function(FitGridPlusSavingEvent event)? onSaving,
     FutureOr<void> Function(FitGridPlusRowInsertingEvent event)? onRowInserting,
     void Function(FitGridPlusRowInsertedEvent event)? onRowInserted,
@@ -916,7 +876,7 @@ class FitGridPlusEvents {
     void Function(FitGridPlusRowRemovedEvent event)? onRowRemoved,
     void Function(FitGridPlusSavedEvent event)? onSaved,
     FutureOr<void> Function(FitGridPlusEditCancelingEvent event)?
-        onEditCanceling,
+    onEditCanceling,
     void Function(FitGridPlusEditCanceledEvent event)? onEditCanceled,
     void Function(FitGridPlusDataErrorEvent event)? onDataErrorOccurred,
     FutureOr<void> Function(FitGridPlusExportEvent event)? onExporting,

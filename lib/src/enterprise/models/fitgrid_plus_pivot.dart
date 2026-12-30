@@ -195,9 +195,9 @@ class FitGridPlusPivotConfig {
     this.showChart = false,
     this.chartType = FitGridPlusPivotChartType.groupedBar,
     this.groupByRows = true,
-  })  : rowFieldIds = rowFieldIds ?? rowFields ?? const <String>[],
-        columnFieldIds = columnFieldIds ?? columnFields ?? const <String>[],
-        values = values ?? dataFields ?? const <FitGridPlusPivotValueField>[];
+  }) : rowFieldIds = rowFieldIds ?? rowFields ?? const <String>[],
+       columnFieldIds = columnFieldIds ?? columnFields ?? const <String>[],
+       values = values ?? dataFields ?? const <FitGridPlusPivotValueField>[];
 
   final List<String> rowFieldIds;
   final List<String> columnFieldIds;
@@ -521,10 +521,7 @@ class FitGridPlusPivotEngine {
     final seriesNames = <String>[for (final c in measureColumns) c.label];
     final matrix = <List<num>>[
       for (final c in measureColumns)
-        <num>[
-          for (final pr in pivotResult.rows)
-            pr.cells[c.id] ?? 0,
-        ],
+        <num>[for (final pr in pivotResult.rows) pr.cells[c.id] ?? 0],
     ];
 
     final chartData = FitGridPlusPivotChartData(

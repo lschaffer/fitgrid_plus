@@ -164,7 +164,11 @@ void main() {
 
     test('serializes and restores AST via toJson / fromJson', () {
       final node = FitGridPlusFilterNode.fromExpression([
-        ['region', 'anyof', ['North', 'East']],
+        [
+          'region',
+          'anyof',
+          ['North', 'East'],
+        ],
         'or',
         ['employee', 'isblank'],
       ])!;
@@ -174,122 +178,146 @@ void main() {
   });
 
   group('FitGridPlusFilterEvaluator', () {
-    test('evaluates numeric, text, date, boolean, select, and blank conditions', () {
-      bool matchExpr(dynamic expr, Map<String, dynamic> row,
-          {List<FitGridPlusCustomFilterOperation> custom = const []}) {
-        final node = FitGridPlusFilterNode.fromExpression(
-          expr,
-          customOperations: custom,
-        )!;
-        return FitGridPlusFilterEvaluator.matches(
-          row,
-          node,
-          columns: testColumns,
-          customOperations: custom,
+    test(
+      'evaluates numeric, text, date, boolean, select, and blank conditions',
+      () {
+        bool matchExpr(
+          dynamic expr,
+          Map<String, dynamic> row, {
+          List<FitGridPlusCustomFilterOperation> custom = const [],
+        }) {
+          final node = FitGridPlusFilterNode.fromExpression(
+            expr,
+            customOperations: custom,
+          )!;
+          return FitGridPlusFilterEvaluator.matches(
+            row,
+            node,
+            columns: testColumns,
+            customOperations: custom,
+          );
+        }
+
+        expect(
+          matchExpr(['employee', 'contains', 'harv'], sampleRows[0]),
+          isTrue,
         );
-      }
+        expect(
+          matchExpr(['employee', 'startswith', 'donna'], sampleRows[1]),
+          isTrue,
+        );
+        expect(
+          matchExpr(['employee', 'endswith', 'litt'], sampleRows[2]),
+          isTrue,
+        );
+        expect(matchExpr(['employee', 'isblank'], sampleRows[4]), isTrue);
+        expect(matchExpr(['employee', 'isnotblank'], sampleRows[0]), isTrue);
 
-      expect(matchExpr(['employee', 'contains', 'harv'], sampleRows[0]), isTrue);
-      expect(matchExpr(['employee', 'startswith', 'donna'], sampleRows[1]), isTrue);
-      expect(matchExpr(['employee', 'endswith', 'litt'], sampleRows[2]), isTrue);
-      expect(matchExpr(['employee', 'isblank'], sampleRows[4]), isTrue);
-      expect(matchExpr(['employee', 'isnotblank'], sampleRows[0]), isTrue);
-
-      expect(
-        matchExpr(
-          [
+        expect(
+          matchExpr([
             ['cost', '>', 1000],
             'and',
             ['cost', '<=', 2000],
-          ],
-          sampleRows[0],
-        ),
-        isTrue,
-      );
-      expect(
-        matchExpr(
-          [
+          ], sampleRows[0]),
+          isTrue,
+        );
+        expect(
+          matchExpr([
             ['cost', '>', 1000],
             'and',
             ['cost', '<=', 2000],
-          ],
-          sampleRows[4],
-        ),
-        isFalse,
-      );
-      expect(
-        matchExpr(['cost', 'between', [800, 1500]], sampleRows[1]),
-        isTrue,
-      );
-      expect(
-        matchExpr(['region', 'anyof', ['North', 'West']], sampleRows[3]),
-        isTrue,
-      );
-      expect(
-        matchExpr(['region', 'noneof', ['North', 'West']], sampleRows[1]),
-        isTrue,
-      );
-      expect(matchExpr(['active', '=', true], sampleRows[0]), isTrue);
-      expect(
-        matchExpr(['orderDate', '>=', '2025-05-12'], sampleRows[1]),
-        isTrue,
-      );
-    });
+          ], sampleRows[4]),
+          isFalse,
+        );
+        expect(
+          matchExpr([
+            'cost',
+            'between',
+            [800, 1500],
+          ], sampleRows[1]),
+          isTrue,
+        );
+        expect(
+          matchExpr([
+            'region',
+            'anyof',
+            ['North', 'West'],
+          ], sampleRows[3]),
+          isTrue,
+        );
+        expect(
+          matchExpr([
+            'region',
+            'noneof',
+            ['North', 'West'],
+          ], sampleRows[1]),
+          isTrue,
+        );
+        expect(matchExpr(['active', '=', true], sampleRows[0]), isTrue);
+        expect(
+          matchExpr(['orderDate', '>=', '2025-05-12'], sampleRows[1]),
+          isTrue,
+        );
+      },
+    );
 
-    test('evaluates custom operations via calculateFilterExpression and evaluate', () {
-      final customOps = [
-        FitGridPlusCustomFilterOperation(
-          name: 'isZero',
-          caption: 'Is Zero',
-          hasValue: false,
-          calculateFilterExpression: (_, col) => [col.field, '=', 0],
-        ),
-        FitGridPlusCustomFilterOperation(
-          name: 'weekends',
-          caption: 'Weekends',
-          hasValue: false,
-          evaluate: (val, _, _, _) {
-            final dt = DateTime.tryParse(val?.toString() ?? '');
-            if (dt == null) return false;
-            return dt.weekday == DateTime.saturday ||
-                dt.weekday == DateTime.sunday;
-          },
-        ),
-      ];
+    test(
+      'evaluates custom operations via calculateFilterExpression and evaluate',
+      () {
+        final customOps = [
+          FitGridPlusCustomFilterOperation(
+            name: 'isZero',
+            caption: 'Is Zero',
+            hasValue: false,
+            calculateFilterExpression: (_, col) => [col.field, '=', 0],
+          ),
+          FitGridPlusCustomFilterOperation(
+            name: 'weekends',
+            caption: 'Weekends',
+            hasValue: false,
+            evaluate: (val, _, _, _) {
+              final dt = DateTime.tryParse(val?.toString() ?? '');
+              if (dt == null) return false;
+              return dt.weekday == DateTime.saturday ||
+                  dt.weekday == DateTime.sunday;
+            },
+          ),
+        ];
 
-      final zeroNode = FitGridPlusFilterNode.fromExpression(
-        ['cost', 'isZero'],
-        customOperations: customOps,
-      )!;
-      final zeroMatches = sampleRows
-          .where(
-            (r) => FitGridPlusFilterEvaluator.matches(
-              r,
-              zeroNode,
-              columns: testColumns,
-              customOperations: customOps,
-            ),
-          )
-          .toList();
-      expect(zeroMatches.length, 1);
-      expect(zeroMatches.first['id'], 4);
+        final zeroNode = FitGridPlusFilterNode.fromExpression([
+          'cost',
+          'isZero',
+        ], customOperations: customOps)!;
+        final zeroMatches = sampleRows
+            .where(
+              (r) => FitGridPlusFilterEvaluator.matches(
+                r,
+                zeroNode,
+                columns: testColumns,
+                customOperations: customOps,
+              ),
+            )
+            .toList();
+        expect(zeroMatches.length, 1);
+        expect(zeroMatches.first['id'], 4);
 
-      final weekendNode = FitGridPlusFilterNode.fromExpression(
-        ['orderDate', 'weekends'],
-        customOperations: customOps,
-      )!;
-      final weekendMatches = sampleRows
-          .where(
-            (r) => FitGridPlusFilterEvaluator.matches(
-              r,
-              weekendNode,
-              columns: testColumns,
-              customOperations: customOps,
-            ),
-          )
-          .toList();
-      expect(weekendMatches.map((r) => r['id']).toList(), [1, 3]);
-    });
+        final weekendNode = FitGridPlusFilterNode.fromExpression([
+          'orderDate',
+          'weekends',
+        ], customOperations: customOps)!;
+        final weekendMatches = sampleRows
+            .where(
+              (r) => FitGridPlusFilterEvaluator.matches(
+                r,
+                weekendNode,
+                columns: testColumns,
+                customOperations: customOps,
+              ),
+            )
+            .toList();
+        expect(weekendMatches.map((r) => r['id']).toList(), [1, 3]);
+      },
+    );
   });
 
   group('FitGridPlusController Filter Builder & Programmatic API', () {
@@ -310,22 +338,25 @@ void main() {
       ds.dispose();
     });
 
-    test('setFilterValue filters rows and filterEnabled pauses without clearing', () {
-      controller.setFilterValue([
-        ['cost', '>', 1000],
-        'and',
-        ['cost', '<=', 2000],
-      ]);
-      expect(controller.viewRows.map((r) => r['id']).toList(), [1, 3]);
-      expect(controller.hasFilterBuilderExpression, isTrue);
+    test(
+      'setFilterValue filters rows and filterEnabled pauses without clearing',
+      () {
+        controller.setFilterValue([
+          ['cost', '>', 1000],
+          'and',
+          ['cost', '<=', 2000],
+        ]);
+        expect(controller.viewRows.map((r) => r['id']).toList(), [1, 3]);
+        expect(controller.hasFilterBuilderExpression, isTrue);
 
-      controller.setFilterEnabled(false);
-      expect(controller.viewRows.length, 5);
-      expect(controller.hasFilterBuilderExpression, isTrue);
+        controller.setFilterEnabled(false);
+        expect(controller.viewRows.length, 5);
+        expect(controller.hasFilterBuilderExpression, isTrue);
 
-      controller.setFilterEnabled(true);
-      expect(controller.viewRows.map((r) => r['id']).toList(), [1, 3]);
-    });
+        controller.setFilterEnabled(true);
+        expect(controller.viewRows.map((r) => r['id']).toList(), [1, 3]);
+      },
+    );
 
     test('filterSyncEnabled syncs between Filter Row and Filter Builder', () {
       controller.setFilterSyncEnabled(true);
@@ -418,186 +449,196 @@ void main() {
       expect(restoredController.viewRows.length, 5);
 
       restoredController.setFilterEnabled(true);
-      expect(restoredController.viewRows.map((r) => r['id']).toList(), [1, 4, 5]);
+      expect(restoredController.viewRows.map((r) => r['id']).toList(), [
+        1,
+        4,
+        5,
+      ]);
 
       restoredController.dispose();
       ds2.dispose();
     });
 
-    test('AsyncPagedFitGridPlusDataSource receives and executes filterExpression', () async {
-      FitGridPlusLoadOptions? captured;
-      final asyncDs = AsyncPagedFitGridPlusDataSource(
-        columns: testColumns,
-        load: (options) async {
-          captured = options;
-          return AsyncPagedFitGridPlusDataSource.executeInMemoryServer(
-            sampleRows,
-            options,
-            columns: testColumns,
-          );
-        },
-      );
-      final asyncController = FitGridPlusController();
-      asyncController.attach(columns: testColumns, dataSource: asyncDs);
+    test(
+      'AsyncPagedFitGridPlusDataSource receives and executes filterExpression',
+      () async {
+        FitGridPlusLoadOptions? captured;
+        final asyncDs = AsyncPagedFitGridPlusDataSource(
+          columns: testColumns,
+          load: (options) async {
+            captured = options;
+            return AsyncPagedFitGridPlusDataSource.executeInMemoryServer(
+              sampleRows,
+              options,
+              columns: testColumns,
+            );
+          },
+        );
+        final asyncController = FitGridPlusController();
+        asyncController.attach(columns: testColumns, dataSource: asyncDs);
 
-      asyncController.setFilterValue([
-        ['cost', '>=', 1500],
-        'and',
-        ['active', '=', true],
-      ]);
+        asyncController.setFilterValue([
+          ['cost', '>=', 1500],
+          'and',
+          ['active', '=', true],
+        ]);
 
-      await asyncController.reloadRemotePage();
-      expect(captured?.filterExpression, isNotNull);
-      expect(asyncController.viewRows.map((r) => r['id']).toList(), [1]);
+        await asyncController.reloadRemotePage();
+        expect(captured?.filterExpression, isNotNull);
+        expect(asyncController.viewRows.map((r) => r['id']).toList(), [1]);
 
-      asyncController.dispose();
-      asyncDs.dispose();
-    });
+        asyncController.dispose();
+        asyncDs.dispose();
+      },
+    );
   });
 
   group('FitGridPlus Filter Builder & Filter Panel Widget Tests', () {
-    testWidgets('shows bottom Filter Panel and toolbar icon by default and honors toggles', (tester) async {
-      final ds = LocalFitGridPlusDataSource(
-        columns: testColumns,
-        initialData: sampleRows,
-      );
-      final controller = FitGridPlusController();
+    testWidgets(
+      'shows bottom Filter Panel and toolbar icon by default and honors toggles',
+      (tester) async {
+        final ds = LocalFitGridPlusDataSource(
+          columns: testColumns,
+          initialData: sampleRows,
+        );
+        final controller = FitGridPlusController();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: FitGridPlus(
-              dataSource: ds,
-              controller: controller,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: FitGridPlus(dataSource: ds, controller: controller),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Default both true: Create Filter prompt and Filter Builder toolbar icon shown
-      expect(find.text('Create Filter'), findsOneWidget);
-      expect(find.byTooltip('Filter Builder'), findsOneWidget);
+        // Default both true: Create Filter prompt and Filter Builder toolbar icon shown
+        expect(find.text('Create Filter'), findsOneWidget);
+        expect(find.byTooltip('Filter Builder'), findsOneWidget);
 
-      // Hide both
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: FitGridPlus(
-              dataSource: ds,
-              controller: controller,
-              showFilterPanel: false,
-              showFilterBuilderButton: false,
+        // Hide both
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: FitGridPlus(
+                dataSource: ds,
+                controller: controller,
+                showFilterPanel: false,
+                showFilterBuilderButton: false,
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Create Filter'), findsNothing);
-      expect(find.byTooltip('Filter Builder'), findsNothing);
+        expect(find.text('Create Filter'), findsNothing);
+        expect(find.byTooltip('Filter Builder'), findsNothing);
 
-      controller.dispose();
-      ds.dispose();
-    });
+        controller.dispose();
+        ds.dispose();
+      },
+    );
 
-    testWidgets('applies initialFilterValue, pauses via checkbox, clears UI filter without clearing pre-filter', (tester) async {
-      final ds = LocalFitGridPlusDataSource(
-        columns: testColumns,
-        initialData: sampleRows,
-      );
-      final controller = FitGridPlusController();
+    testWidgets(
+      'applies initialFilterValue, pauses via checkbox, clears UI filter without clearing pre-filter',
+      (tester) async {
+        final ds = LocalFitGridPlusDataSource(
+          columns: testColumns,
+          initialData: sampleRows,
+        );
+        final controller = FitGridPlusController();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: FitGridPlus(
-              dataSource: ds,
-              controller: controller,
-              initialFilterValue: ['region', '=', 'North'],
-              initialDataSourceFilter: ['cost', '>', 1000],
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: FitGridPlus(
+                dataSource: ds,
+                controller: controller,
+                initialFilterValue: ['region', '=', 'North'],
+                initialDataSourceFilter: ['cost', '>', 1000],
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Initially filtered by region = North (1, 5) AND cost > 1000 (1, 5)
-      expect(controller.viewRows.map((r) => r['id']).toList(), [1, 5]);
-      expect(find.textContaining("[Region] = 'North'"), findsOneWidget);
+        // Initially filtered by region = North (1, 5) AND cost > 1000 (1, 5)
+        expect(controller.viewRows.map((r) => r['id']).toList(), [1, 5]);
+        expect(find.textContaining("[Region] = 'North'"), findsOneWidget);
 
-      // Uncheck the Filter Panel checkbox -> UI filter paused, pre-filter still active (1, 3, 5)
-      await tester.tap(find.byType(Checkbox).first);
-      await tester.pumpAndSettle();
-      expect(controller.filterEnabled, isFalse);
-      expect(controller.viewRows.map((r) => r['id']).toList(), [1, 3, 5]);
+        // Uncheck the Filter Panel checkbox -> UI filter paused, pre-filter still active (1, 3, 5)
+        await tester.tap(find.byType(Checkbox).first);
+        await tester.pumpAndSettle();
+        expect(controller.filterEnabled, isFalse);
+        expect(controller.viewRows.map((r) => r['id']).toList(), [1, 3, 5]);
 
-      // Tap Clear -> UI filter cleared, pre-filter still active
-      await tester.tap(find.text('Clear'));
-      await tester.pumpAndSettle();
-      expect(controller.filterValue, isNull);
-      expect(find.text('Create Filter'), findsOneWidget);
-      expect(controller.viewRows.map((r) => r['id']).toList(), [1, 3, 5]);
+        // Tap Clear -> UI filter cleared, pre-filter still active
+        await tester.tap(find.text('Clear'));
+        await tester.pumpAndSettle();
+        expect(controller.filterValue, isNull);
+        expect(find.text('Create Filter'), findsOneWidget);
+        expect(controller.viewRows.map((r) => r['id']).toList(), [1, 3, 5]);
 
-      controller.dispose();
-      ds.dispose();
-    });
+        controller.dispose();
+        ds.dispose();
+      },
+    );
 
-    testWidgets('opens Filter Builder dialog, adds condition, types value, and commits on OK', (tester) async {
-      tester.view.physicalSize = const Size(1280, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'opens Filter Builder dialog, adds condition, types value, and commits on OK',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      final ds = LocalFitGridPlusDataSource(
-        columns: testColumns,
-        initialData: sampleRows,
-      );
-      final controller = FitGridPlusController();
+        final ds = LocalFitGridPlusDataSource(
+          columns: testColumns,
+          initialData: sampleRows,
+        );
+        final controller = FitGridPlusController();
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: FitGridPlus(
-              dataSource: ds,
-              controller: controller,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: FitGridPlus(dataSource: ds, controller: controller),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      // Open dialog from bottom Filter Panel
-      await tester.tap(find.text('Create Filter'));
-      await tester.pumpAndSettle();
+        // Open dialog from bottom Filter Panel
+        await tester.tap(find.text('Create Filter'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Filter Builder'), findsOneWidget);
-      expect(find.text('And'), findsOneWidget);
+        expect(find.text('Filter Builder'), findsOneWidget);
+        expect(find.text('And'), findsOneWidget);
 
-      // Click '+' to add a condition
-      await tester.tap(find.byTooltip('Add condition or group'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Add Condition'));
-      await tester.pumpAndSettle();
+        // Click '+' to add a condition
+        await tester.tap(find.byTooltip('Add condition or group'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add Condition'));
+        await tester.pumpAndSettle();
 
-      // Enter '1' in the value TextField for the default first column (Order ID)
-      final dialogFinder = find.byType(FitGridPlusFilterBuilderDialog);
-      final textFieldFinder = find.descendant(
-        of: dialogFinder,
-        matching: find.byType(TextField),
-      );
-      await tester.enterText(textFieldFinder.first, '1');
-      await tester.pumpAndSettle();
+        // Enter '1' in the value TextField for the default first column (Order ID)
+        final dialogFinder = find.byType(FitGridPlusFilterBuilderDialog);
+        final textFieldFinder = find.descendant(
+          of: dialogFinder,
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(textFieldFinder.first, '1');
+        await tester.pumpAndSettle();
 
-      // Commit with OK
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
+        // Commit with OK
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
 
-      expect(controller.filterValue, ['id', '=', 1]);
-      expect(controller.viewRows.map((r) => r['id']).toList(), [1]);
-      expect(find.textContaining('[Order ID] = 1'), findsOneWidget);
+        expect(controller.filterValue, ['id', '=', 1]);
+        expect(controller.viewRows.map((r) => r['id']).toList(), [1]);
+        expect(find.textContaining('[Order ID] = 1'), findsOneWidget);
 
-      controller.dispose();
-      ds.dispose();
-    });
+        controller.dispose();
+        ds.dispose();
+      },
+    );
   });
 }

@@ -80,7 +80,9 @@ class _FitGridPlusDataAuditorDialogState
     });
   }
 
-  Future<void> _applyRemediation(FitGridPlusAuditRemediation remediation) async {
+  Future<void> _applyRemediation(
+    FitGridPlusAuditRemediation remediation,
+  ) async {
     setState(() => _isCleaning = true);
     try {
       final res = widget.controller.cleanData(remediation);
@@ -114,10 +116,7 @@ class _FitGridPlusDataAuditorDialogState
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!isMobile) ...[
-            _buildHeader(context),
-            const SizedBox(height: 16),
-          ],
+          if (!isMobile) ...[_buildHeader(context), const SizedBox(height: 16)],
 
           // Quality Score & Metric Cards
           _buildScoreOverview(context, isMobile: isMobile),
@@ -125,10 +124,7 @@ class _FitGridPlusDataAuditorDialogState
 
           if (_lastAppliedMessage != null) ...[
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 10,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: colorScheme.primaryContainer.withValues(alpha: 0.4),
                 borderRadius: BorderRadius.circular(8),
@@ -228,8 +224,7 @@ class _FitGridPlusDataAuditorDialogState
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 OutlinedButton(
-                  onPressed: () =>
-                      Navigator.of(context).pop(_cumulativeResult),
+                  onPressed: () => Navigator.of(context).pop(_cumulativeResult),
                   child: const Text('Done'),
                 ),
               ],
@@ -260,8 +255,7 @@ class _FitGridPlusDataAuditorDialogState
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: TextButton(
-                  onPressed: () =>
-                      Navigator.of(context).pop(_cumulativeResult),
+                  onPressed: () => Navigator.of(context).pop(_cumulativeResult),
                   child: const Text('Done'),
                 ),
               ),
@@ -473,10 +467,7 @@ class _FitGridPlusDataAuditorDialogState
               if (!isMobile) statsPills,
             ],
           ),
-          if (isMobile) ...[
-            const SizedBox(height: 12),
-            statsPills,
-          ],
+          if (isMobile) ...[const SizedBox(height: 12), statsPills],
         ],
       ),
     );

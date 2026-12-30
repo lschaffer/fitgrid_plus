@@ -88,16 +88,24 @@ class FitGridPlusFilterOperations {
     final clean = trimmed.toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
     return switch (clean) {
       '=' || '==' || 'eq' || 'equals' => equals,
-      '<>' || '!=' || 'neq' || 'ne' || 'notequals' || 'doesnotequal' =>
-        notEquals,
+      '<>' ||
+      '!=' ||
+      'neq' ||
+      'ne' ||
+      'notequals' ||
+      'doesnotequal' => notEquals,
       '<' || 'lt' || 'lessthan' || 'islessthan' => lessThan,
-      '<=' || 'lte' || 'lessorequal' || 'lessthanorequalto' ||
-      'islessthanorequalto' =>
-        lessOrEqual,
+      '<=' ||
+      'lte' ||
+      'lessorequal' ||
+      'lessthanorequalto' ||
+      'islessthanorequalto' => lessOrEqual,
       '>' || 'gt' || 'greaterthan' || 'isgreaterthan' => greaterThan,
-      '>=' || 'gte' || 'greaterorequal' || 'greaterthanorequalto' ||
-      'isgreaterthanorequalto' =>
-        greaterOrEqual,
+      '>=' ||
+      'gte' ||
+      'greaterorequal' ||
+      'greaterthanorequalto' ||
+      'isgreaterthanorequalto' => greaterOrEqual,
       'between' || 'isbetween' => between,
       'contains' => contains,
       'notcontains' || 'doesnotcontain' => notContains,
@@ -225,10 +233,7 @@ class FitGridPlusFilterOperations {
         isBlank,
         isNotBlank,
       ],
-      FitGridPlusColumnType.sparkline => const [
-        isBlank,
-        isNotBlank,
-      ],
+      FitGridPlusColumnType.sparkline => const [isBlank, isNotBlank],
     };
   }
 
@@ -312,7 +317,9 @@ sealed class FitGridPlusFilterNode {
     if (expr.isEmpty) return null;
 
     // 1. Negation form: ['!', innerExpr]
-    if (expr.length == 2 && expr[0] is String && (expr[0] as String).trim() == '!') {
+    if (expr.length == 2 &&
+        expr[0] is String &&
+        (expr[0] as String).trim() == '!') {
       final inner = fromExpression(expr[1], customOperations: customOperations);
       if (inner == null) return null;
       if (inner is FitGridPlusFilterGroup) {
@@ -364,7 +371,9 @@ sealed class FitGridPlusFilterNode {
         final second = expr[1];
         if (second is String) {
           final norm = FitGridPlusFilterOperations.normalize(second);
-          final isCustom = customOperations.any((c) => c.name == second || c.name == norm);
+          final isCustom = customOperations.any(
+            (c) => c.name == second || c.name == norm,
+          );
           if (FitGridPlusFilterOperations.isUnary(norm) || isCustom) {
             return FitGridPlusFilterCondition(
               field: field,
@@ -382,7 +391,9 @@ sealed class FitGridPlusFilterNode {
       if (expr.length >= 3) {
         final rawOp = expr[1]?.toString() ?? '=';
         final isCustom = customOperations.any((c) => c.name == rawOp);
-        final op = isCustom ? rawOp : FitGridPlusFilterOperations.normalize(rawOp);
+        final op = isCustom
+            ? rawOp
+            : FitGridPlusFilterOperations.normalize(rawOp);
         final rawVal = expr[2];
 
         if (op == FitGridPlusFilterOperations.between) {
@@ -448,8 +459,12 @@ sealed class FitGridPlusFilterNode {
       connectors.add(FitGridPlusFilterGroupOperation.and);
     }
 
-    final hasOr = connectors.any((c) => c == FitGridPlusFilterGroupOperation.or);
-    final hasAnd = connectors.any((c) => c == FitGridPlusFilterGroupOperation.and);
+    final hasOr = connectors.any(
+      (c) => c == FitGridPlusFilterGroupOperation.or,
+    );
+    final hasAnd = connectors.any(
+      (c) => c == FitGridPlusFilterGroupOperation.and,
+    );
 
     if (!hasOr) {
       return FitGridPlusFilterGroup(
@@ -540,7 +555,8 @@ sealed class FitGridPlusFilterNode {
     if (kind == 'condition' || json.containsKey('field')) {
       final field = json['field']?.toString() ?? '';
       if (field.isEmpty) return null;
-      final op = json['operation']?.toString() ?? FitGridPlusFilterOperations.equals;
+      final op =
+          json['operation']?.toString() ?? FitGridPlusFilterOperations.equals;
       return FitGridPlusFilterCondition(
         field: field,
         operation: op,
@@ -678,8 +694,7 @@ class FitGridPlusFilterGroup extends FitGridPlusFilterNode {
           listEquals(other.children, children);
 
   @override
-  int get hashCode =>
-      Object.hash(groupOperation, Object.hashAll(children));
+  int get hashCode => Object.hash(groupOperation, Object.hashAll(children));
 }
 
 /// Leaf condition comparing [field] against [value] (and optional [value2]) using [operation].
@@ -842,7 +857,8 @@ class FitGridPlusFilterCondition extends FitGridPlusFilterNode {
     'field': field,
     'operation': operation,
     if (value != null) 'value': FitGridPlusFilterNode._encodeJsonValue(value),
-    if (value2 != null) 'value2': FitGridPlusFilterNode._encodeJsonValue(value2),
+    if (value2 != null)
+      'value2': FitGridPlusFilterNode._encodeJsonValue(value2),
   };
 
   @override

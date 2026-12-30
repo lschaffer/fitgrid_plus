@@ -1,4 +1,5 @@
 import '../utils/source_launcher.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:fitgrid_plus/fitgrid_plus.dart';
 
@@ -40,7 +41,8 @@ class _ExcelImportExamplePageState extends State<ExcelImportExamplePage> {
   Future<void> _loadDemoWorkbook({bool showPicker = true}) async {
     setState(() => _isLoading = true);
     try {
-      final bytes = FitGridPlusExcelParser.createSampleMultiSheetWorkbookBytes();
+      final bytes =
+          FitGridPlusExcelParser.createSampleMultiSheetWorkbookBytes();
       final wb = FitGridPlusExcelParser.parseBytes(
         bytes,
         fileName: 'Global_Retail_Performance_2026.xlsx',
@@ -52,7 +54,9 @@ class _ExcelImportExamplePageState extends State<ExcelImportExamplePage> {
         targetSheet = await FitGridPlusExcelSheetPickerDialog.show(
           context,
           workbook: wb,
-          initialSheetName: _activeSheetName.isNotEmpty ? _activeSheetName : null,
+          initialSheetName: _activeSheetName.isNotEmpty
+              ? _activeSheetName
+              : null,
         );
       } else {
         targetSheet = wb.primarySheet;
@@ -114,16 +118,25 @@ class _ExcelImportExamplePageState extends State<ExcelImportExamplePage> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.table_chart_rounded, color: Color(0xFF107C41), size: 22),
+                      const Icon(
+                        Icons.table_chart_rounded,
+                        color: Color(0xFF107C41),
+                        size: 22,
+                      ),
                       const SizedBox(width: 8),
                       Text(
                         'Pure-Dart Excel (.xlsx) Ingestion',
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       if (_activeSheetName.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         Chip(
-                          avatar: const Icon(Icons.description_outlined, size: 16),
+                          avatar: const Icon(
+                            Icons.description_outlined,
+                            size: 16,
+                          ),
                           label: Text('Sheet: $_activeSheetName'),
                           visualDensity: VisualDensity.compact,
                         ),
@@ -141,7 +154,8 @@ class _ExcelImportExamplePageState extends State<ExcelImportExamplePage> {
                     onPressed: () => _controller.importExcel(context: context),
                   ),
                   const ExampleSourceButton(
-                    relativeFilePath: 'example/lib/examples/excel_import_example.dart',
+                    relativeFilePath:
+                        'example/lib/examples/excel_import_example.dart',
                   ),
                 ],
               ),
@@ -156,8 +170,9 @@ class _ExcelImportExamplePageState extends State<ExcelImportExamplePage> {
                         initialData: _controller.rows,
                         isReadonly: true,
                       ),
-                      editingOptions:
-                          const FitGridPlusEditingOptions(enabled: false),
+                      editingOptions: const FitGridPlusEditingOptions(
+                        enabled: false,
+                      ),
                       showToolbar: true,
                       cellSelection: true,
                       showSelectionStatusBar: true,
@@ -169,4 +184,3 @@ class _ExcelImportExamplePageState extends State<ExcelImportExamplePage> {
     );
   }
 }
-

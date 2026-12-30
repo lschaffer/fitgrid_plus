@@ -61,4 +61,3 @@ class FitGridPlusSettingsStorage {
     } catch (_) {}
   }
 }
-

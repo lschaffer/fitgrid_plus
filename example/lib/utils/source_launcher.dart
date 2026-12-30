@@ -40,11 +40,8 @@ class ExampleSourceButton extends StatelessWidget {
     return FilledButton.tonalIcon(
       icon: const Icon(Icons.code_rounded, size: 16),
       label: Text(label),
-      style: FilledButton.styleFrom(
-        visualDensity: VisualDensity.compact,
-      ),
+      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
       onPressed: () => launchSourceUrl(fullUrl),
     );
   }
 }
-

@@ -29,7 +29,8 @@ class FitGridPlusConditionalFormat {
   final Color? backgroundColor;
   final Color? textColor;
   final FontWeight? fontWeight;
-  final String? operator; // '>', '<', '>=', '<=', '==', '!=', 'contains', 'between'
+  final String?
+  operator; // '>', '<', '>=', '<=', '==', '!=', 'contains', 'between'
   final dynamic targetValue;
   final dynamic secondaryValue;
   final bool applyToRow;
@@ -177,8 +178,8 @@ class FitGridPlusConditionalFormat {
             targetValue.toString().toLowerCase();
       case 'contains':
         return rawValue.toString().toLowerCase().contains(
-              targetValue.toString().toLowerCase(),
-            );
+          targetValue.toString().toLowerCase(),
+        );
       case 'between':
         final secondNum = _toNum(secondaryValue);
         if (numVal != null && targetNum != null && secondNum != null) {
@@ -219,38 +220,38 @@ class FitGridPlusConditionalFormat {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'field': field,
-        'type': type.name,
-        if (positiveColor != null)
-          'positiveColor':
-              '#${(positiveColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(positiveColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(positiveColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
-        if (negativeColor != null)
-          'negativeColor':
-              '#${(negativeColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(negativeColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(negativeColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
-        if (min != null) 'min': min,
-        if (max != null) 'max': max,
-        'showText': showText,
-        if (backgroundColor != null)
-          'backgroundColor':
-              '#${(backgroundColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(backgroundColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(backgroundColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
-        if (textColor != null)
-          'textColor':
-              '#${(textColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(textColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(textColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
-        if (operator != null) 'operator': operator,
-        if (targetValue != null) 'targetValue': targetValue,
-        if (secondaryValue != null) 'secondaryValue': secondaryValue,
-        'applyToRow': applyToRow,
-        if (minColor != null)
-          'minColor':
-              '#${(minColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(minColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(minColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
-        if (midColor != null)
-          'midColor':
-              '#${(midColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(midColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(midColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
-        if (maxColor != null)
-          'maxColor':
-              '#${(maxColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(maxColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(maxColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
-      };
+    'id': id,
+    'field': field,
+    'type': type.name,
+    if (positiveColor != null)
+      'positiveColor':
+          '#${(positiveColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(positiveColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(positiveColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
+    if (negativeColor != null)
+      'negativeColor':
+          '#${(negativeColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(negativeColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(negativeColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
+    if (min != null) 'min': min,
+    if (max != null) 'max': max,
+    'showText': showText,
+    if (backgroundColor != null)
+      'backgroundColor':
+          '#${(backgroundColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(backgroundColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(backgroundColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
+    if (textColor != null)
+      'textColor':
+          '#${(textColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(textColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(textColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
+    if (operator != null) 'operator': operator,
+    if (targetValue != null) 'targetValue': targetValue,
+    if (secondaryValue != null) 'secondaryValue': secondaryValue,
+    'applyToRow': applyToRow,
+    if (minColor != null)
+      'minColor':
+          '#${(minColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(minColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(minColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
+    if (midColor != null)
+      'midColor':
+          '#${(midColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(midColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(midColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
+    if (maxColor != null)
+      'maxColor':
+          '#${(maxColor!.r * 255).round().toRadixString(16).padLeft(2, '0')}${(maxColor!.g * 255).round().toRadixString(16).padLeft(2, '0')}${(maxColor!.b * 255).round().toRadixString(16).padLeft(2, '0')}',
+  };
 
   factory FitGridPlusConditionalFormat.fromJson(Map<String, dynamic> json) {
     Color? parseColor(dynamic c) {

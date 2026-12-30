@@ -169,9 +169,7 @@ class _FilterBuilderExamplePageState extends State<FilterBuilderExamplePage> {
       decoration: BoxDecoration(
         color: colorScheme.surface,
         border: Border(
-          bottom: BorderSide(
-            color: colorScheme.outlineVariant.withAlpha(80),
-          ),
+          bottom: BorderSide(color: colorScheme.outlineVariant.withAlpha(80)),
         ),
       ),
       child: ListenableBuilder(
@@ -212,9 +210,7 @@ class _FilterBuilderExamplePageState extends State<FilterBuilderExamplePage> {
                   color: hasPreFilter ? colorScheme.primary : null,
                 ),
                 label: Text(
-                  hasPreFilter
-                      ? 'Clear Pre-Filter (\$200 < Sales <= \$2,000)'
-                      : 'Apply DataSource Pre-Filter (\$200 < Sales <= \$2,000)',
+                  hasPreFilter ? 'Clear Pre-Filter (\$200 < Sales <= \$2,000)' : 'Apply DataSource Pre-Filter (\$200 < Sales <= \$2,000)',
                 ),
                 onPressed: _toggleDataSourcePreFilter,
               ),
@@ -275,9 +271,7 @@ class _FilterBuilderExamplePageState extends State<FilterBuilderExamplePage> {
           decoration: BoxDecoration(
             color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
             border: Border(
-              top: BorderSide(
-                color: colorScheme.outlineVariant.withAlpha(80),
-              ),
+              top: BorderSide(color: colorScheme.outlineVariant.withAlpha(80)),
             ),
           ),
           child: Row(

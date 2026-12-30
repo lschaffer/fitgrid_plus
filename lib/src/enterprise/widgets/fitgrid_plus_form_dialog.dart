@@ -20,7 +20,11 @@ class FitGridPlusFormDialog extends StatefulWidget {
   final FitGridPlusController controller;
   final String? title;
 
-  const FitGridPlusFormDialog({super.key, required this.controller, this.title});
+  const FitGridPlusFormDialog({
+    super.key,
+    required this.controller,
+    this.title,
+  });
 
   /// Opens the [FitGridPlusFormDialog] modally.
   ///
@@ -37,7 +41,10 @@ class FitGridPlusFormDialog extends StatefulWidget {
       barrierColor: const Color(0x80000000),
       transitionDuration: const Duration(milliseconds: 150),
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
-        Widget content = FitGridPlusFormDialog(controller: controller, title: title);
+        Widget content = FitGridPlusFormDialog(
+          controller: controller,
+          title: title,
+        );
 
         final hasLoc =
             Localizations.of<MaterialLocalizations>(
@@ -613,15 +620,11 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
 
     if (col.editorBuilder != null) {
       final theme = Theme.of(context);
-      final customWidget = col.editorBuilder!(
-        context,
-        value,
-        (newVal) {
-          if (!isLocked) {
-            widget.controller.updateDraftValue(col.field, newVal);
-          }
-        },
-      );
+      final customWidget = col.editorBuilder!(context, value, (newVal) {
+        if (!isLocked) {
+          widget.controller.updateDraftValue(col.field, newVal);
+        }
+      });
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -649,10 +652,7 @@ class _FitGridPlusFormDialogState extends State<FitGridPlusFormDialog> {
               padding: const EdgeInsets.only(top: 4, left: 4),
               child: Text(
                 errorText,
-                style: TextStyle(
-                  color: theme.colorScheme.error,
-                  fontSize: 12,
-                ),
+                style: TextStyle(color: theme.colorScheme.error, fontSize: 12),
               ),
             ),
         ],

@@ -41,107 +41,113 @@ void main() {
       },
     );
 
-    test('FitGridPlusLoadOptions builds DevExtreme filter and sort payload', () {
-      const options = FitGridPlusLoadOptions(
-        skip: 25,
-        take: 25,
-        sort: [
-          FitGridPlusSortDescriptor(field: 'price', descending: true),
-          FitGridPlusSortDescriptor(field: 'name', descending: false),
-        ],
-        filters: {
-          'category': FitGridPlusFilterDescriptor(
-            field: 'category',
-            operator: 'equals',
-            value: 'Technology',
-          ),
-          'price': FitGridPlusFilterDescriptor(
-            field: 'price',
-            operator: 'greaterThan',
-            value: 200,
-          ),
-        },
-        searchQuery: 'Prod',
-      );
-
-      expect(options.page, 2);
-      expect(options.pageSize, 25);
-      expect(options.primarySortField, 'price');
-      expect(options.isPrimarySortDescending, isTrue);
-
-      final dxParams = options.toDevExtremeParams();
-      expect(dxParams['skip'], 25);
-      expect(dxParams['take'], 25);
-      expect(dxParams['requireTotalCount'], isTrue);
-      expect(dxParams['searchValue'], 'Prod');
-      expect(dxParams['sort'], [
-        {'selector': 'price', 'desc': true},
-        {'selector': 'name', 'desc': false},
-      ]);
-      expect(dxParams['filter'], [
-        ['category', '=', 'Technology'],
-        'and',
-        ['price', '>', 200],
-      ]);
-
-      final restParams = options.toRestQueryParameters();
-      expect(restParams['skip'], '25');
-      expect(restParams['take'], '25');
-      expect(restParams['page'], '2');
-      expect(restParams['sortBy'], 'price,name');
-      expect(restParams['sortDir'], 'desc,asc');
-    });
-
-    test('AsyncPagedFitGridPlusDataSource executes paging, filtering, and sorting', () async {
-      FitGridPlusLoadOptions? capturedOptions;
-
-      final dataSource = AsyncPagedFitGridPlusDataSource(
-        columns: sampleColumns,
-        initialPageSize: 10,
-        load: (options) async {
-          capturedOptions = options;
-          return AsyncPagedFitGridPlusDataSource.executeInMemoryServer(
-            serverData,
-            options,
-            columns: sampleColumns,
-          );
-        },
-      );
-
-      // 1. Load Page 1 (skip 0, take 10)
-      final page1 = await dataSource.loadPage(
-        const FitGridPlusLoadOptions(skip: 0, take: 10),
-      );
-      expect(page1.rows.length, 10);
-      expect(page1.totalCount, 120);
-      expect(page1.rows.first['id'], 1);
-      expect(dataSource.totalRowCount, 120);
-
-      // 2. Load with Category = Technology filter and Price DESC sort
-      final filteredResult = await dataSource.loadPage(
-        const FitGridPlusLoadOptions(
-          skip: 0,
-          take: 10,
-          sort: [FitGridPlusSortDescriptor(field: 'price', descending: true)],
+    test(
+      'FitGridPlusLoadOptions builds DevExtreme filter and sort payload',
+      () {
+        const options = FitGridPlusLoadOptions(
+          skip: 25,
+          take: 25,
+          sort: [
+            FitGridPlusSortDescriptor(field: 'price', descending: true),
+            FitGridPlusSortDescriptor(field: 'name', descending: false),
+          ],
           filters: {
             'category': FitGridPlusFilterDescriptor(
               field: 'category',
               operator: 'equals',
               value: 'Technology',
             ),
+            'price': FitGridPlusFilterDescriptor(
+              field: 'price',
+              operator: 'greaterThan',
+              value: 200,
+            ),
           },
-        ),
-      );
+          searchQuery: 'Prod',
+        );
 
-      expect(capturedOptions?.primarySortField, 'price');
-      // 120 items, every 3rd is Technology => 40 items total
-      expect(filteredResult.totalCount, 40);
-      expect(filteredResult.rows.length, 10);
-      // Highest Technology item is index 117 => id 118, price 1180.0
-      expect(filteredResult.rows.first['id'], 118);
-      expect(filteredResult.rows.first['category'], 'Technology');
-      expect(filteredResult.summary?['price'], isNotNull);
-    });
+        expect(options.page, 2);
+        expect(options.pageSize, 25);
+        expect(options.primarySortField, 'price');
+        expect(options.isPrimarySortDescending, isTrue);
+
+        final dxParams = options.toDevExtremeParams();
+        expect(dxParams['skip'], 25);
+        expect(dxParams['take'], 25);
+        expect(dxParams['requireTotalCount'], isTrue);
+        expect(dxParams['searchValue'], 'Prod');
+        expect(dxParams['sort'], [
+          {'selector': 'price', 'desc': true},
+          {'selector': 'name', 'desc': false},
+        ]);
+        expect(dxParams['filter'], [
+          ['category', '=', 'Technology'],
+          'and',
+          ['price', '>', 200],
+        ]);
+
+        final restParams = options.toRestQueryParameters();
+        expect(restParams['skip'], '25');
+        expect(restParams['take'], '25');
+        expect(restParams['page'], '2');
+        expect(restParams['sortBy'], 'price,name');
+        expect(restParams['sortDir'], 'desc,asc');
+      },
+    );
+
+    test(
+      'AsyncPagedFitGridPlusDataSource executes paging, filtering, and sorting',
+      () async {
+        FitGridPlusLoadOptions? capturedOptions;
+
+        final dataSource = AsyncPagedFitGridPlusDataSource(
+          columns: sampleColumns,
+          initialPageSize: 10,
+          load: (options) async {
+            capturedOptions = options;
+            return AsyncPagedFitGridPlusDataSource.executeInMemoryServer(
+              serverData,
+              options,
+              columns: sampleColumns,
+            );
+          },
+        );
+
+        // 1. Load Page 1 (skip 0, take 10)
+        final page1 = await dataSource.loadPage(
+          const FitGridPlusLoadOptions(skip: 0, take: 10),
+        );
+        expect(page1.rows.length, 10);
+        expect(page1.totalCount, 120);
+        expect(page1.rows.first['id'], 1);
+        expect(dataSource.totalRowCount, 120);
+
+        // 2. Load with Category = Technology filter and Price DESC sort
+        final filteredResult = await dataSource.loadPage(
+          const FitGridPlusLoadOptions(
+            skip: 0,
+            take: 10,
+            sort: [FitGridPlusSortDescriptor(field: 'price', descending: true)],
+            filters: {
+              'category': FitGridPlusFilterDescriptor(
+                field: 'category',
+                operator: 'equals',
+                value: 'Technology',
+              ),
+            },
+          ),
+        );
+
+        expect(capturedOptions?.primarySortField, 'price');
+        // 120 items, every 3rd is Technology => 40 items total
+        expect(filteredResult.totalCount, 40);
+        expect(filteredResult.rows.length, 10);
+        // Highest Technology item is index 117 => id 118, price 1180.0
+        expect(filteredResult.rows.first['id'], 118);
+        expect(filteredResult.rows.first['category'], 'Technology');
+        expect(filteredResult.summary?['price'], isNotNull);
+      },
+    );
 
     test('FitGridPlusController coordinates remote paging, sorting, and filtering with AsyncPagedFitGridPlusDataSource', () async {
       final requests = <FitGridPlusLoadOptions>[];
@@ -191,7 +197,10 @@ void main() {
       controller.setFilter('category', operator: 'equals', value: 'Furniture');
       await Future<void>.delayed(Duration.zero);
       expect(requests.last.filters['category']?.value, 'Furniture');
-      expect(controller.totalPage, 3); // 40 Furniture items / 15 per page = 3 pages
+      expect(
+        controller.totalPage,
+        3,
+      ); // 40 Furniture items / 15 per page = 3 pages
       expect(
         controller.rows.every((r) => r['category'] == 'Furniture'),
         isTrue,

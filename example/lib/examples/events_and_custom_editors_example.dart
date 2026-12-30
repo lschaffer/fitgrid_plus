@@ -247,7 +247,10 @@ class _EventsAndCustomEditorsExamplePageState
       editable: true,
       editorIndex: 5,
       customEditorBuilder: (context, ctx) {
-        final current = ((ctx.value as num?)?.toDouble() ?? 0.0).clamp(0.0, 50.0);
+        final current = ((ctx.value as num?)?.toDouble() ?? 0.0).clamp(
+          0.0,
+          50.0,
+        );
         final theme = Theme.of(context);
         final sliderRow = Row(
           children: [
@@ -309,7 +312,10 @@ class _EventsAndCustomEditorsExamplePageState
               if (ctx.errorText != null)
                 Text(
                   ctx.errorText!,
-                  style: TextStyle(color: theme.colorScheme.error, fontSize: 12),
+                  style: TextStyle(
+                    color: theme.colorScheme.error,
+                    fontSize: 12,
+                  ),
                 ),
             ],
           );
@@ -326,14 +332,21 @@ class _EventsAndCustomEditorsExamplePageState
       editorIndex: 6,
       cellBuilder: (context, row, rowIndex) {
         final stars = ((row['rating'] as num?)?.toInt() ?? 0).clamp(0, 5);
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(
-            5,
-            (i) => Icon(
-              i < stars ? Icons.star_rounded : Icons.star_border_rounded,
-              size: 16,
-              color: i < stars ? Colors.amber.shade700 : Colors.grey.shade400,
+        return Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: List.generate(
+              5,
+              (i) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Icon(
+                  i < stars ? Icons.star_rounded : Icons.star_border_rounded,
+                  size: 18,
+                  color: i < stars
+                      ? Colors.amber.shade700
+                      : Colors.grey.shade400,
+                ),
+              ),
             ),
           ),
         );
@@ -344,26 +357,32 @@ class _EventsAndCustomEditorsExamplePageState
           mainAxisSize: MainAxisSize.min,
           children: List.generate(5, (i) {
             final starValue = i + 1;
-            return InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: (ctx.disabled || ctx.readOnly)
-                  ? null
-                  : () {
-                      ctx.onChanged(starValue);
-                      if (ctx.mode == FitGridPlusEditMode.cell) {
-                        ctx.onCommit?.call();
-                      }
-                    },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-                child: Icon(
-                  starValue <= stars
-                      ? Icons.star_rounded
-                      : Icons.star_border_rounded,
-                  size: ctx.mode == FitGridPlusEditMode.form ? 24 : 18,
-                  color: starValue <= stars
-                      ? Colors.amber.shade700
-                      : Colors.grey.shade400,
+            return Tooltip(
+              message: 'Rate $starValue / 5',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: (ctx.disabled || ctx.readOnly)
+                    ? null
+                    : () {
+                        ctx.onChanged(starValue);
+                        if (ctx.mode == FitGridPlusEditMode.cell) {
+                          ctx.onCommit?.call();
+                        }
+                      },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 2,
+                    vertical: 4,
+                  ),
+                  child: Icon(
+                    starValue <= stars
+                        ? Icons.star_rounded
+                        : Icons.star_border_rounded,
+                    size: ctx.mode == FitGridPlusEditMode.form ? 24 : 18,
+                    color: starValue <= stars
+                        ? Colors.amber.shade700
+                        : Colors.grey.shade400,
+                  ),
                 ),
               ),
             );
@@ -376,7 +395,7 @@ class _EventsAndCustomEditorsExamplePageState
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '${ctx.column.title} (Custom Star Editor)',
+                '${ctx.column.title} (Custom Star Editor) — $stars/5',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -491,9 +510,7 @@ class _EventsAndCustomEditorsExamplePageState
         onGroupingChanged: (e) => _recordEvent(
           'Query',
           'onGroupingChanged',
-          e.groupFields.isEmpty
-              ? 'No grouping'
-              : e.groupFields.join(' → '),
+          e.groupFields.isEmpty ? 'No grouping' : e.groupFields.join(' → '),
           Colors.orange,
         ),
         onFilterChanged: (e) => _recordEvent(
@@ -580,10 +597,7 @@ class _EventsAndCustomEditorsExamplePageState
             final cat = e.row['category']?.toString() ?? 'Technology';
             final items =
                 _subCategoriesByCategory[cat] ?? const ['Accessories'];
-            e.editorOptions = {
-              ...?e.editorOptions,
-              'items': items,
-            };
+            e.editorOptions = {...?e.editorOptions, 'items': items};
           }
           if (_lockCompletedRows &&
               e.row['status'] == 'Completed' &&
@@ -700,10 +714,14 @@ class _EventsAndCustomEditorsExamplePageState
         color: theme.colorScheme.surfaceContainerLow,
         border: Border(
           left: isWide
-              ? BorderSide(color: theme.colorScheme.outlineVariant.withAlpha(90))
+              ? BorderSide(
+                  color: theme.colorScheme.outlineVariant.withAlpha(90),
+                )
               : BorderSide.none,
           top: !isWide
-              ? BorderSide(color: theme.colorScheme.outlineVariant.withAlpha(90))
+              ? BorderSide(
+                  color: theme.colorScheme.outlineVariant.withAlpha(90),
+                )
               : BorderSide.none,
         ),
       ),
@@ -745,7 +763,10 @@ class _EventsAndCustomEditorsExamplePageState
                     (cat) => Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: ChoiceChip(
-                        label: Text(cat, style: const TextStyle(fontSize: 11.5)),
+                        label: Text(
+                          cat,
+                          style: const TextStyle(fontSize: 11.5),
+                        ),
                         selected: _logFilter == cat,
                         visualDensity: VisualDensity.compact,
                         onSelected: (_) => setState(() => _logFilter = cat),
@@ -854,7 +875,10 @@ class _EventsAndCustomEditorsExamplePageState
                 children: [
                   const Text(
                     'Edit Mode:',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   SegmentedButton<FitGridPlusEditMode>(

@@ -323,12 +323,12 @@ class _Band<T> extends StatelessWidget {
               sortPriority: header.sortKeys.length > 1
                   ? header.sortStateOf(header.columns[i].id).$1
                   : -1,
-              onTap: (header.onHeaderTap != null ||
+              onTap:
+                  (header.onHeaderTap != null ||
                       (header.columns[i].sortable && header.onSort != null))
                   ? () {
                       header.onHeaderTap?.call(header.columns[i], i);
-                      if (header.columns[i].sortable &&
-                          header.onSort != null) {
+                      if (header.columns[i].sortable && header.onSort != null) {
                         header.onSort!(header.columns[i].id);
                       }
                     }
